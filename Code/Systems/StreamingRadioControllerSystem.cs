@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using Game;
+using Game.Audio;
 using Game.SceneFlow;
 using Game.Simulation;
 
@@ -27,6 +28,7 @@ namespace SpotifyAndYTPRadio
         private List<SpotifyDeviceItem> _devices = new List<SpotifyDeviceItem>();
         private string _selectedDeviceId = string.Empty;
         private string _lastTickerSignature = string.Empty;
+        private string _lastObservedStation = string.Empty;
         private string _toastMessage = string.Empty;
         private DateTime _toastUntilUtc = DateTime.MinValue;
         private bool _muted;
@@ -34,6 +36,7 @@ namespace SpotifyAndYTPRadio
         private bool _wasGamePaused;
         private bool _pollInFlight;
         private bool _eventsAttached;
+        private bool _clipHooked;
         private DateTime _nextAttachRetryUtc = DateTime.MinValue;
         private DateTime _nextPollUtc = DateTime.MinValue;
 
@@ -120,17 +123,23 @@ namespace SpotifyAndYTPRadio
                 }
             }
 
+            if (!_clipHooked && _extBridge != null && AudioManager.instance?.radio != null)
+            {
+                _clipHooked = _extBridge.HookClipChanged(OnNativeClipChanged);
+            }
+
             if (GameManager.instance == null || GameManager.instance.gameMode != GameMode.Game)
                 return;
 
             // Detect station changes even if ExtendedRadio hook fired before we attached
             var stationName = ExtendedRadioBridge.GetCurrentStationName();
-            if (!string.IsNullOrEmpty(stationName))
+            if (!string.IsNullOrEmpty(stationName) && !string.Equals(stationName, _lastObservedStation, StringComparison.Ordinal))
             {
+                _lastObservedStation = stationName;
                 var detected = ResolveProviderFromStation(stationName);
                 StreamingProvider current;
                 lock (_sync) current = _activeProvider;
-                if (detected != StreamingProvider.None && detected != current)
+                if (detected != current)
                 {
                     SwitchProviderInternal(detected, selectInGameStation: false, openPresetIfIdle: false);
                 }
@@ -156,8 +165,8 @@ namespace SpotifyAndYTPRadio
                 _ = PollNowPlayingAsync();
             }
 
-            // Push live metadata to CS2 native RadioUISystem ticker when changed
-            PushNativeTickerIfChanged();
+            // Keep live metadata synced to CS2 native RadioUISystem ticker
+            SyncNativeTicker();
         }
 
         private void AttachBridgeCallbacks()
@@ -219,7 +228,9 @@ namespace SpotifyAndYTPRadio
             {
                 prev = _activeProvider;
                 _activeProvider = next;
+                _lastTickerSignature = string.Empty;
             }
+            ModDiagnostics.Info($"Streaming radio provider changed: {prev} -> {next} (station='{ExtendedRadioBridge.GetCurrentStationName()}')");
 
             if (selectInGameStation)
             {
@@ -550,7 +561,16 @@ namespace SpotifyAndYTPRadio
             }
         }
 
-        private void PushNativeTickerIfChanged()
+        private void OnNativeClipChanged()
+        {
+            lock (_sync)
+            {
+                _lastTickerSignature = string.Empty;
+            }
+            SyncNativeTicker();
+        }
+
+        private void SyncNativeTicker()
         {
             var active = ActiveProvider;
             if (active == StreamingProvider.None) return;
@@ -559,24 +579,29 @@ namespace SpotifyAndYTPRadio
             var title = !string.IsNullOrWhiteSpace(snap.Title)
                 ? snap.Title
                 : (active == StreamingProvider.Spotify ? "Spotify Radio" : "YouTube Premium Radio");
-            var info = !string.IsNullOrWhiteSpace(snap.Artist)
-                ? $"{snap.Artist} • {snap.SourceLabel}"
-                : snap.SourceLabel;
+            var info = !string.IsNullOrWhiteSpace(snap.Title)
+                ? (!string.IsNullOrWhiteSpace(snap.Artist) ? $"{snap.Artist} • {snap.SourceLabel}" : snap.SourceLabel)
+                : (active == StreamingProvider.Spotify ? "Open Spotify or press F9 (SYR)" : "Open YouTube / YT Music in browser (F9)");
 
             var sig = title + "|" + info;
-            if (string.Equals(sig, _lastTickerSignature, StringComparison.Ordinal))
-                return;
+            bool trackChanged;
+            lock (_sync)
+            {
+                trackChanged = !string.Equals(sig, _lastTickerSignature, StringComparison.Ordinal);
+                _lastTickerSignature = sig;
+            }
 
-            _lastTickerSignature = sig;
-            ExtendedRadioBridge.UpdateNativeRadioTicker(title, info);
+            ExtendedRadioBridge.SyncNativeRadioTicker(title, info, triggerSegmentChanged: trackChanged);
         }
 
         private static StreamingProvider ResolveProviderFromStation(string stationName)
         {
             if (string.IsNullOrWhiteSpace(stationName)) return StreamingProvider.None;
-            if (string.Equals(stationName, ExtendedRadioBridge.SpotifyChannelName, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(stationName, ExtendedRadioBridge.SpotifyChannelName, StringComparison.OrdinalIgnoreCase) ||
+                stationName.IndexOf(ExtendedRadioBridge.SpotifyChannelName, StringComparison.OrdinalIgnoreCase) >= 0)
                 return StreamingProvider.Spotify;
-            if (string.Equals(stationName, ExtendedRadioBridge.YouTubeChannelName, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(stationName, ExtendedRadioBridge.YouTubeChannelName, StringComparison.OrdinalIgnoreCase) ||
+                stationName.IndexOf(ExtendedRadioBridge.YouTubeChannelName, StringComparison.OrdinalIgnoreCase) >= 0)
                 return StreamingProvider.YouTubePremium;
             return StreamingProvider.None;
         }

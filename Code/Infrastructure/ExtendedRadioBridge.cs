@@ -36,6 +36,20 @@ namespace SpotifyAndYTPRadio
         private Delegate _onPrevDel;
         private Delegate _onVolumeDel;
         private Delegate _onStationDel;
+        private Radio.OnClipChanged _onNativeClipChanged;
+        private Action _nativeClipChangedHandler;
+
+        private static readonly object TickerSync = new object();
+        private static bool _tickerMetaResolved;
+        private static bool _loggedTickerError;
+        private static FieldInfo _currentSegmentBindingField;
+        private static FieldInfo _segmentChangedBindingField;
+        private static Type _clipInfoType;
+        private static FieldInfo _clipTitleField;
+        private static FieldInfo _clipInfoField;
+        private static PropertyInfo _segmentValueProp;
+        private static MethodInfo _segmentUpdateMethod;
+        private static MethodInfo _segmentChangedTriggerMethod;
 
         public bool IsAvailable => _extendedRadioType != null;
         public bool IsEventsHooked => _eventsHooked;
@@ -215,40 +229,159 @@ namespace SpotifyAndYTPRadio
             return false;
         }
 
+        public bool HookClipChanged(Action handler)
+        {
+            try
+            {
+                var radio = AudioManager.instance?.radio;
+                if (radio == null)
+                    return false;
+
+                UnhookClipChanged();
+                _nativeClipChangedHandler = handler;
+                _onNativeClipChanged = HandleNativeClipChanged;
+                radio.ClipChanged += _onNativeClipChanged;
+                ModDiagnostics.Info("Hooked native Radio.ClipChanged callback.");
+                return true;
+            }
+            catch (Exception e)
+            {
+                ModDiagnostics.Warn($"HookClipChanged failed: {e.Message}");
+                return false;
+            }
+        }
+
+        public void UnhookClipChanged()
+        {
+            if (_onNativeClipChanged == null) return;
+            try
+            {
+                var radio = AudioManager.instance?.radio;
+                if (radio != null)
+                {
+                    radio.ClipChanged -= _onNativeClipChanged;
+                }
+            }
+            catch
+            {
+            }
+            finally
+            {
+                _onNativeClipChanged = null;
+                _nativeClipChangedHandler = null;
+            }
+        }
+
+        private void HandleNativeClipChanged(Radio radio, Colossal.IO.AssetDatabase.AudioAsset asset)
+        {
+            _nativeClipChangedHandler?.Invoke();
+        }
+
         public static void UpdateNativeRadioTicker(string title, string info)
+        {
+            SyncNativeRadioTicker(title, info, triggerSegmentChanged: false);
+        }
+
+        public static bool SyncNativeRadioTicker(string title, string info, bool triggerSegmentChanged)
         {
             try
             {
                 var world = World.DefaultGameObjectInjectionWorld;
                 var radioUi = world?.GetExistingSystemManaged<RadioUISystem>();
                 if (radioUi == null)
-                    return;
+                    return false;
 
-                var bindingField = typeof(RadioUISystem).GetField("m_CurrentSegmentBinding", BindingFlags.Instance | BindingFlags.NonPublic);
-                var binding = bindingField?.GetValue(radioUi);
+                EnsureTickerReflection(radioUi);
+                if (_currentSegmentBindingField == null || _clipInfoType == null || _segmentUpdateMethod == null)
+                    return false;
+
+                var binding = _currentSegmentBindingField.GetValue(radioUi);
                 if (binding == null)
-                    return;
+                    return false;
 
-                var clipInfoType = typeof(RadioUISystem).GetNestedType("ClipInfo", BindingFlags.Public | BindingFlags.NonPublic);
-                if (clipInfoType == null)
-                    return;
+                var safeTitle = title ?? string.Empty;
+                var safeInfo = info ?? string.Empty;
 
-                var clipInfo = Activator.CreateInstance(clipInfoType);
-                var titleField = clipInfoType.GetField("title", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                var infoField = clipInfoType.GetField("info", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                titleField?.SetValue(clipInfo, title ?? string.Empty);
-                infoField?.SetValue(clipInfo, info ?? string.Empty);
+                if (_segmentValueProp != null)
+                {
+                    var currentClip = _segmentValueProp.GetValue(binding, null);
+                    if (currentClip != null)
+                    {
+                        var curTitle = _clipTitleField?.GetValue(currentClip) as string ?? string.Empty;
+                        var curInfo = _clipInfoField?.GetValue(currentClip) as string ?? string.Empty;
+                        if (string.Equals(curTitle, safeTitle, StringComparison.Ordinal) &&
+                            string.Equals(curInfo, safeInfo, StringComparison.Ordinal))
+                        {
+                            return false;
+                        }
+                    }
+                }
 
-                var updateMethod = binding.GetType().GetMethod("Update", new[] { clipInfoType });
-                updateMethod?.Invoke(binding, new[] { clipInfo });
+                var clipInfo = Activator.CreateInstance(_clipInfoType);
+                _clipTitleField?.SetValue(clipInfo, safeTitle);
+                _clipInfoField?.SetValue(clipInfo, safeInfo);
+
+                _segmentUpdateMethod.Invoke(binding, new[] { clipInfo });
+
+                if (triggerSegmentChanged && _segmentChangedBindingField != null && _segmentChangedTriggerMethod != null)
+                {
+                    var eventBinding = _segmentChangedBindingField.GetValue(radioUi);
+                    if (eventBinding != null)
+                    {
+                        _segmentChangedTriggerMethod.Invoke(eventBinding, null);
+                    }
+                }
+                return true;
             }
-            catch
+            catch (Exception e)
             {
+                if (!_loggedTickerError)
+                {
+                    _loggedTickerError = true;
+                    ModDiagnostics.Warn($"SyncNativeRadioTicker failed: {e.Message}");
+                }
+                return false;
+            }
+        }
+
+        private static void EnsureTickerReflection(RadioUISystem radioUi)
+        {
+            if (_tickerMetaResolved) return;
+            lock (TickerSync)
+            {
+                if (_tickerMetaResolved) return;
+                _currentSegmentBindingField = typeof(RadioUISystem).GetField("m_CurrentSegmentBinding", BindingFlags.Instance | BindingFlags.NonPublic);
+                _segmentChangedBindingField = typeof(RadioUISystem).GetField("m_SegmentChangedBinding", BindingFlags.Instance | BindingFlags.NonPublic);
+                _clipInfoType = typeof(RadioUISystem).GetNestedType("ClipInfo", BindingFlags.Public | BindingFlags.NonPublic);
+                if (_clipInfoType != null)
+                {
+                    _clipTitleField = _clipInfoType.GetField("title", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                    _clipInfoField = _clipInfoType.GetField("info", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                }
+
+                var segBinding = _currentSegmentBindingField?.GetValue(radioUi);
+                if (segBinding != null && _clipInfoType != null)
+                {
+                    _segmentValueProp = segBinding.GetType().GetProperty("value", BindingFlags.Public | BindingFlags.Instance);
+                    _segmentUpdateMethod = segBinding.GetType().GetMethod("Update", new[] { _clipInfoType });
+                }
+
+                var evBinding = _segmentChangedBindingField?.GetValue(radioUi);
+                if (evBinding != null)
+                {
+                    _segmentChangedTriggerMethod = evBinding.GetType().GetMethod("Trigger", BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null);
+                }
+
+                if (segBinding != null && _clipInfoType != null && _segmentUpdateMethod != null)
+                {
+                    _tickerMetaResolved = true;
+                }
             }
         }
 
         public void Dispose()
         {
+            UnhookClipChanged();
             DetachEvent("OnRadioLoaded", _onLoadedDel);
             DetachEvent("OnRadioPaused", _onPausedDel);
             DetachEvent("OnRadioUnPaused", _onUnPausedDel);

@@ -1,7 +1,6 @@
-- Initial release v1.0.0
-- Register custom **Spotify and YT Premium** network with **Spotify Radio** and **YouTube Premium Radio** channels via **ExtendedRadio (75862)**
-- Add **Spotify Web API (OAuth 2.0 PKCE)** support with playlist browser, device picker, and album cover art
-- Add **Windows GSMTC** control for local Spotify Desktop and YouTube Premium / YouTube Music browser playback
-- Add **WASAPI** per-app volume syncing between the CS2 Radio slider and Spotify or browser
-- Add **SYR** HUD panel (`F9`) with Now Playing, Spotify Playlists, and 3 YouTube Premium preset slots
-- Add English (`en-US`) and Traditional Chinese (`zh-HANT`) localization
+- Release v1.0.1
+- Fix in-game radio bar reverting to placeholder text every 5 seconds when the silent anchor clip loops by hooking Radio.ClipChanged and syncing RadioUISystem.m_CurrentSegmentBinding
+- Fix UTF-8 console output encoding and stderr draining in WindowsMediaBridge so CJK and Japanese song titles from Chrome/Edge/Spotify never corrupt or fail JSON parsing on non-UTF-8 Windows locales
+- Prioritize actively playing browser sessions and support PWA / desktop YouTube Music sessions in Windows GSMTC detection
+- Properly pause external playback and restore app volume when switching away to a vanilla CS2 radio station
+- Add clearer fallback prompt text and diagnostic logging in SpotifyAndYTPRadio.log

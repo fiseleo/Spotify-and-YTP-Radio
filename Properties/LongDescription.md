@@ -2,7 +2,7 @@
 
 An **ExtendedRadio** add-on mod for **Cities: Skylines II 1.7** that lets you choose **Spotify** or **YouTube Premium / YouTube Music** as your in-game radio station.
 
-### Features (v1.0.0)
+### Features (v1.0.1)
 - **ExtendedRadio Integration**: registers a custom **Spotify and YT Premium** radio network with two dedicated channels (**Spotify Radio** and **YouTube Premium Radio**), syncing play/pause, next, previous, volume, and live track titles directly with the in-game radio bar
 - **Spotify Web API (OAuth 2.0 PKCE)**: optional Client ID login via `http://127.0.0.1:27915/callback` to browse your personal playlists, view album cover art, pick playback devices, and control playback remotely
 - **Local Desktop and Browser Control (Zero Config)**: automatically controls the local **Spotify Desktop** app and **YouTube Premium / YouTube Music** browser tab via Windows Media Transport Controls (GSMTC) even without API keys

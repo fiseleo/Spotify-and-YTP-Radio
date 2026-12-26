@@ -12,6 +12,9 @@ namespace SpotifyAndYTPRadio
     {
         private const string WorkerScript = @"
 $ErrorActionPreference = 'SilentlyContinue'
+$ProgressPreference = 'SilentlyContinue'
+[Console]::InputEncoding = [System.Text.Encoding]::UTF8
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
 function Await-RT($op, $type) {
@@ -30,23 +33,56 @@ $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaPro
 $mgr = Await-RT ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
 function Esc($s) {
   if ($null -eq $s) { return '' }
-  return ($s -replace '\\','\\\\' -replace '""','\""' -replace '[\r\n]',' ')
+  return ($s -replace '\\','\\\\' -replace '""','\""' -replace '[\x00-\x1F]',' ')
+}
+function Is-Playing($s) {
+  $pb = $s.GetPlaybackInfo()
+  return ($pb -ne $null -and [string]$pb.PlaybackStatus -eq 'Playing')
+}
+function Get-Props($s) {
+  return Await-RT ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
 }
 function Find-Session($kind) {
   if ($null -eq $mgr) { return $null }
-  $sessions = $mgr.GetSessions()
-  foreach ($s in $sessions) {
-    $id = [string]$s.SourceAppUserModelId
-    if ($kind -eq 'sp' -and $id -match 'Spotify') { return $s }
-    if ($kind -eq 'yt' -and $id -notmatch 'Spotify' -and $id -match 'msedge|chrome|brave|firefox|opera|vivaldi|youtube|music') { return $s }
+  $sessions = @($mgr.GetSessions())
+  if ($kind -eq 'sp') {
+    $firstSp = $null
+    foreach ($s in $sessions) {
+      $id = [string]$s.SourceAppUserModelId
+      if ($id -match 'Spotify') {
+        if (Is-Playing $s) { return $s }
+        if ($null -eq $firstSp) { $firstSp = $s }
+      }
+    }
+    return $firstSp
+  }
+  if ($kind -eq 'yt') {
+    $browserPattern = 'msedge|chrome|brave|firefox|opera|vivaldi|arc|zen|floorp|waterfox|youtube|music'
+    $browserWithTitle = $null
+    $otherPlayingWithTitle = $null
+    $firstBrowser = $null
+    foreach ($s in $sessions) {
+      $id = [string]$s.SourceAppUserModelId
+      if ($id -match 'Spotify') { continue }
+      $isBrowser = ($id -match $browserPattern)
+      $playing = Is-Playing $s
+      if ($isBrowser -and $playing) { return $s }
+      if ($isBrowser -and $null -eq $firstBrowser) { $firstBrowser = $s }
+      $props = Get-Props $s
+      $hasTitle = ($props -ne $null -and -not [string]::IsNullOrWhiteSpace($props.Title))
+      if ($isBrowser -and $hasTitle -and $null -eq $browserWithTitle) { $browserWithTitle = $s }
+      if (-not $isBrowser -and $playing -and $hasTitle -and $null -eq $otherPlayingWithTitle) { $otherPlayingWithTitle = $s }
+    }
+    if ($null -ne $browserWithTitle) { return $browserWithTitle }
+    if ($null -ne $otherPlayingWithTitle) { return $otherPlayingWithTitle }
+    return $firstBrowser
   }
   return $null
 }
 function Read-SessionJson($s) {
   if ($null -eq $s) { return '{""active"":false,""playing"":false,""title"":"""",""artist"":"""",""album"":"""",""appId"":""""}' }
-  $pb = $s.GetPlaybackInfo()
-  $playing = ($pb -ne $null -and [string]$pb.PlaybackStatus -eq 'Playing')
-  $props = Await-RT ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+  $playing = Is-Playing $s
+  $props = Get-Props $s
   $title = if ($props) { Esc $props.Title } else { '' }
   $artist = if ($props) { Esc $props.Artist } else { '' }
   $album = if ($props) { Esc $props.AlbumTitle } else { '' }
@@ -84,6 +120,9 @@ while ($true) {
         private readonly SemaphoreSlim _ioLock = new SemaphoreSlim(1, 1);
         private Process _process;
         private bool _disposed;
+        private bool _loggedYtDetected;
+        private bool _loggedSpDetected;
+        private DateTime _nextWarnUtc = DateTime.MinValue;
 
         private readonly object _stateSync = new object();
         private NowPlayingState _spotifyLocal = new NowPlayingState { Provider = StreamingProvider.Spotify, SourceLabel = "Spotify App" };
@@ -115,8 +154,9 @@ while ($true) {
 
                 ParsePollJson(line);
             }
-            catch
+            catch (Exception e)
             {
+                WarnRateLimited($"WindowsMediaBridge poll failed: {e.Message}");
                 KillWorker();
             }
             finally
@@ -140,8 +180,9 @@ while ($true) {
                 await _process.StandardInput.FlushAsync().ConfigureAwait(false);
                 _ = await _process.StandardOutput.ReadLineAsync().ConfigureAwait(false);
             }
-            catch
+            catch (Exception e)
             {
+                WarnRateLimited($"WindowsMediaBridge command '{command}' failed: {e.Message}");
                 KillWorker();
             }
             finally
@@ -153,16 +194,41 @@ while ($true) {
         private void ParsePollJson(string json)
         {
             var root = SimpleJson.AsObject(SimpleJson.Parse(json));
-            if (root == null) return;
+            if (root == null)
+            {
+                WarnRateLimited($"WindowsMediaBridge received invalid JSON payload (len={json?.Length ?? 0}).");
+                return;
+            }
 
             var sp = SimpleJson.GetObject(root, "sp");
             var yt = SimpleJson.GetObject(root, "yt");
+            var spState = ToState(sp, StreamingProvider.Spotify, "Spotify App");
+            var ytState = ToState(yt, StreamingProvider.YouTubePremium, "YouTube Premium");
+
+            if (!_loggedSpDetected && spState.IsConnected)
+            {
+                _loggedSpDetected = true;
+                ModDiagnostics.Info($"Detected Spotify GSMTC session: app='{spState.DeviceName}', playing={spState.IsPlaying}, title='{spState.Title}'");
+            }
+            if (!_loggedYtDetected && ytState.IsConnected)
+            {
+                _loggedYtDetected = true;
+                ModDiagnostics.Info($"Detected YouTube GSMTC session: app='{ytState.DeviceName}', playing={ytState.IsPlaying}, title='{ytState.Title}'");
+            }
 
             lock (_stateSync)
             {
-                _spotifyLocal = ToState(sp, StreamingProvider.Spotify, "Spotify App");
-                _ytLocal = ToState(yt, StreamingProvider.YouTubePremium, "YouTube Premium");
+                _spotifyLocal = spState;
+                _ytLocal = ytState;
             }
+        }
+
+        private void WarnRateLimited(string message)
+        {
+            var now = DateTime.UtcNow;
+            if (now < _nextWarnUtc) return;
+            _nextWarnUtc = now.AddSeconds(30);
+            ModDiagnostics.Warn(message);
         }
 
         private static NowPlayingState ToState(Dictionary<string, object> obj, StreamingProvider provider, string label)
@@ -207,6 +273,12 @@ while ($true) {
                         StandardOutputEncoding = Encoding.UTF8
                     };
                     _process = Process.Start(psi);
+                    if (_process != null)
+                    {
+                        _process.ErrorDataReceived += (_, __) => { };
+                        _process.BeginErrorReadLine();
+                        ModDiagnostics.Info("WindowsMediaBridge worker started.");
+                    }
                 }
                 catch (Exception e)
                 {
