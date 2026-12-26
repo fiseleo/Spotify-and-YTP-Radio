@@ -8,10 +8,21 @@ const GROUP = "syr";
 const payload$ = bindValue(GROUP, "payload", "{}");
 const artUrl$ = bindValue(GROUP, "artUrl", "");
 const STATION_DETAIL_MODULE = "game-ui/game/components/radio/radio-panel/station-detail/station-detail.tsx";
-const stationDetailClasses = getModule(
-  "game-ui/game/components/radio/radio-panel/station-detail/station-detail.module.scss",
-  "classes"
-) || {};
+let cachedStationDetailClass = null;
+
+function getStationDetailClass() {
+  if (cachedStationDetailClass !== null) return cachedStationDetailClass;
+  try {
+    const classes = getModule(
+      "game-ui/game/components/radio/radio-panel/station-detail/station-detail.module.scss",
+      "classes"
+    );
+    cachedStationDetailClass = (classes && classes.stationDetail) || "";
+  } catch (_e) {
+    cachedStationDetailClass = "";
+  }
+  return cachedStationDetailClass;
+}
 
 function tr(ui, key, fallback) {
   const v = ui && ui[key];
@@ -527,7 +538,7 @@ function EmbeddedStreamingRadioPanel() {
   return React.createElement(
     "div",
     {
-      className: stationDetailClasses.stationDetail || undefined,
+      className: getStationDetailClass() || undefined,
       style: styles.panel
     },
     React.createElement(
@@ -544,7 +555,7 @@ function EmbeddedStreamingRadioPanel() {
         }),
         React.createElement("div", { style: styles.headerTitle }, tr(ui, "title", "Spotify & YTP Radio"))
       ),
-      React.createElement("span", { style: styles.muted }, `v${data.version || "1.1.0"}`)
+      React.createElement("span", { style: styles.muted }, `v${data.version || "1.1.3"}`)
     ),
     React.createElement(
       "div",

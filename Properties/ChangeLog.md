@@ -1,4 +1,5 @@
-- Release v1.1.2
-- Fix crash when adjusting radio volume by moving Windows WASAPI COM volume and mute control out of Unity Mono into the out-of-process .NET Framework 4.8 worker
-- Coalesce rapid volume slider updates asynchronously off the game UI thread and guarantee ordered volume restore when switching channels
-- Remove harmless radio.segmentChanged.update UI log warning
+- Release v1.1.3
+- Fix boot crash on heavily modded playsets by removing unnecessary empty 0-method native Burst binaries from the package
+- Externalize out-of-process Windows media and WASAPI worker script to Scripts/syr_media_worker.ps1 so the mod assembly stays compact
+- Migrate UI bindings from MonoBehaviour in OnLoad to a proper CS2 UISystemBase (StreamingRadioUISystem)
+- Defer AudioManager hooks until GameMode.Game and lazy-load StationDetail SCSS module in UI

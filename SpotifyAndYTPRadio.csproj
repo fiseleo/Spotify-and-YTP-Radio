@@ -31,9 +31,6 @@
         <Reference Include="UnityEngine.InputLegacyModule">
             <Private>false</Private>
         </Reference>
-        <Reference Include="Unity.Burst">
-            <Private>false</Private>
-        </Reference>
         <Reference Include="Unity.Collections">
             <Private>false</Private>
         </Reference>
@@ -77,6 +74,11 @@
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
             <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
             <Link>CustomRadios\%(RecursiveDir)%(Filename)%(Extension)</Link>
+        </Content>
+        <Content Include="Scripts\**\*.ps1">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+            <Link>Scripts\%(RecursiveDir)%(Filename)%(Extension)</Link>
         </Content>
     </ItemGroup>
 
@@ -124,6 +126,16 @@
         <Warning Condition="'$(DotNet6RuntimeCount)'!='0' and '$(UnityModProjectCacheReady)'!='true'" Text="Skipping ModPostProcessor because UnityModsProject cache is incomplete."/>
         <Message Condition="'$(DotNet6RuntimeCount)'!='0' and '$(UnityModProjectCacheReady)'=='true'" Text="Run post processor: $(ModPostProcessorArgs)" Importance="high"/>
         <Exec Condition="'$(DotNet6RuntimeCount)'!='0' and '$(UnityModProjectCacheReady)'=='true'" Command="$(ModPostProcessorArgs)" LogStandardErrorAsError="true"/>
+    </Target>
+
+    <Target Name="PruneEmptyBurstBinaries" AfterTargets="DeployWIP" BeforeTargets="BuildUiModule;RunModPublisher" Condition="'$(NeedBuild)'">
+        <ItemGroup>
+            <EmptyBurstFiles Include="$(DeployDir)\$(TargetName)_win_x86_64.dll" />
+            <EmptyBurstFiles Include="$(DeployDir)\$(TargetName)_win_x86_64.pdb" />
+            <EmptyBurstFiles Include="$(DeployDir)\$(TargetName)_mac_x86_64.bundle" />
+            <EmptyBurstFiles Include="$(DeployDir)\$(TargetName)_linux_x86_64.so" />
+        </ItemGroup>
+        <Delete Files="@(EmptyBurstFiles)" />
     </Target>
 
     <Target Name="BuildUiModule" AfterTargets="DeployWIP" Condition="'$(NeedBuild)' and Exists('UI\\package.json')">

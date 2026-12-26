@@ -11,7 +11,7 @@ namespace SpotifyAndYTPRadio
 {
     public sealed class Mod : IMod
     {
-        public static string DisplayVersion { get; private set; } = "1.1.2";
+        public static string DisplayVersion { get; private set; } = "1.1.3";
         public static string CurrentLocale { get; private set; } = "zh-HANT";
 
         public static void SetCurrentLocale(string locale)
@@ -22,7 +22,6 @@ namespace SpotifyAndYTPRadio
         private RadioSettings _settings;
         private RadioLocaleSource _localeSource;
         private string[] _registeredLocales;
-        private StreamingRadioUiBridge _uiBridge;
 
         public void OnLoad(UpdateSystem updateSystem)
         {
@@ -54,14 +53,14 @@ namespace SpotifyAndYTPRadio
                 : Path.Combine(Application.persistentDataPath, "Mods", "SpotifyAndYTPRadio", "CustomRadios");
 
             updateSystem.UpdateAt<StreamingRadioControllerSystem>(SystemUpdatePhase.MainLoop);
+            updateSystem.UpdateAt<StreamingRadioUISystem>(SystemUpdatePhase.UIUpdate);
+
             var world = World.DefaultGameObjectInjectionWorld;
             var controller = world?.GetOrCreateSystemManaged<StreamingRadioControllerSystem>();
-            controller?.Initialize(_settings, customRadiosDir);
+            controller?.Initialize(_settings, customRadiosDir, modRoot);
 
-            var go = new GameObject("SpotifyAndYTPRadio_UIBridge");
-            UnityEngine.Object.DontDestroyOnLoad(go);
-            _uiBridge = go.AddComponent<StreamingRadioUiBridge>();
-            _uiBridge.Initialize(controller);
+            var uiSystem = world?.GetOrCreateSystemManaged<StreamingRadioUISystem>();
+            uiSystem?.SetController(controller);
 
             ModDiagnostics.Info("Spotify & YTP Radio OnLoad complete.");
         }
@@ -72,12 +71,6 @@ namespace SpotifyAndYTPRadio
             {
                 _settings.onSettingsApplied -= OnSettingsApplied;
                 _settings.UnregisterInOptionsUI();
-            }
-
-            if (_uiBridge != null)
-            {
-                UnityEngine.Object.Destroy(_uiBridge.gameObject);
-                _uiBridge = null;
             }
 
             UnregisterLocalizationSource();
@@ -96,7 +89,7 @@ namespace SpotifyAndYTPRadio
 
             var world = World.DefaultGameObjectInjectionWorld;
             var controller = world?.GetExistingSystemManaged<StreamingRadioControllerSystem>();
-            controller?.Initialize(_settings, null);
+            controller?.Initialize(_settings, null, null);
         }
 
         private void RefreshLocalizationSource()

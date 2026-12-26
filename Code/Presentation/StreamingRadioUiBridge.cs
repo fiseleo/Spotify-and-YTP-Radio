@@ -4,39 +4,60 @@ using System.Text;
 using Colossal.UI.Binding;
 using Game;
 using Game.SceneFlow;
-using UnityEngine;
+using Game.UI;
 
 namespace SpotifyAndYTPRadio
 {
-    public sealed class StreamingRadioUiBridge : MonoBehaviour
+    public sealed partial class StreamingRadioUISystem : UISystemBase
     {
         private const string Group = "syr";
 
         private StreamingRadioControllerSystem _controller;
-        private readonly List<IBinding> _bindings = new List<IBinding>();
         private ValueBinding<bool> _visibleBinding;
         private ValueBinding<string> _payloadBinding;
         private ValueBinding<string> _artBinding;
         private bool _visible;
-        private bool _bindingsRegistered;
         private string _lastPayload = "{}";
         private string _lastArtUrl = string.Empty;
         private DateTime _nextPayloadRefreshUtc = DateTime.MinValue;
 
-        public void Initialize(StreamingRadioControllerSystem controller)
+        public void SetController(StreamingRadioControllerSystem controller)
         {
             _controller = controller;
-            RegisterBindings();
-            PublishSnapshot(force: true);
         }
 
-        private void Update()
+        protected override void OnCreate()
         {
-            if (_controller == null)
-                _controller = StreamingRadioControllerSystem.Instance;
+            base.OnCreate();
 
-            if (!_bindingsRegistered)
-                RegisterBindings();
+            _visibleBinding = new ValueBinding<bool>(Group, "visible", false);
+            _payloadBinding = new ValueBinding<string>(Group, "payload", "{}", ValueWriters.Nullable(new StringWriter()));
+            _artBinding = new ValueBinding<string>(Group, "artUrl", string.Empty, ValueWriters.Nullable(new StringWriter()));
+
+            AddBinding(_visibleBinding);
+            AddBinding(_payloadBinding);
+            AddBinding(_artBinding);
+            AddBinding(new TriggerBinding(Group, "toggleVisible", () => SetVisible(!_visible)));
+            AddBinding(new TriggerBinding<string>(Group, "selectProvider", OnSelectProvider));
+            AddBinding(new TriggerBinding(Group, "playPause", () => { Controller?.TogglePlayPause(); PublishSnapshot(true); }));
+            AddBinding(new TriggerBinding(Group, "nextTrack", () => { Controller?.NextTrack(); PublishSnapshot(true); }));
+            AddBinding(new TriggerBinding(Group, "prevTrack", () => { Controller?.PreviousTrack(); PublishSnapshot(true); }));
+            AddBinding(new TriggerBinding(Group, "toggleMute", () => { Controller?.ToggleMute(); PublishSnapshot(true); }));
+            AddBinding(new TriggerBinding<float>(Group, "setVolume", v => { Controller?.SetVolume(v); PublishSnapshot(true); }));
+            AddBinding(new TriggerBinding(Group, "spotifyLogin", () => { Controller?.StartSpotifyLogin(); PublishSnapshot(true); }));
+            AddBinding(new TriggerBinding(Group, "spotifyLogout", () => { Controller?.LogoutSpotify(); PublishSnapshot(true); }));
+            AddBinding(new TriggerBinding(Group, "refreshPlaylists", () => { Controller?.RefreshSpotifyLibrary(); PublishSnapshot(true); }));
+            AddBinding(new TriggerBinding<string>(Group, "playSpotifyPlaylist", uri => { Controller?.PlaySpotifyPlaylist(uri); PublishSnapshot(true); }));
+            AddBinding(new TriggerBinding<string>(Group, "selectSpotifyDevice", id => { Controller?.SelectSpotifyDevice(id); PublishSnapshot(true); }));
+            AddBinding(new TriggerBinding<int>(Group, "openYouTubePreset", idx => { Controller?.OpenYouTubePreset(idx); PublishSnapshot(true); }));
+            AddBinding(new TriggerBinding<string>(Group, "openExternalUrl", url => { Controller?.OpenExternalUrl(url); }));
+        }
+
+        private StreamingRadioControllerSystem Controller => _controller ?? (_controller = StreamingRadioControllerSystem.Instance);
+
+        protected override void OnUpdate()
+        {
+            base.OnUpdate();
 
             var inGameplay = GameManager.instance != null && GameManager.instance.gameMode == GameMode.Game;
             if (!inGameplay)
@@ -52,54 +73,6 @@ namespace SpotifyAndYTPRadio
             }
         }
 
-        private void RegisterBindings()
-        {
-            if (_bindingsRegistered) return;
-            try
-            {
-                var store = GameManager.instance?.userInterface?.bindings;
-                if (store == null) return;
-
-                _visibleBinding = new ValueBinding<bool>(Group, "visible", false);
-                _payloadBinding = new ValueBinding<string>(Group, "payload", "{}", ValueWriters.Nullable(new StringWriter()));
-                _artBinding = new ValueBinding<string>(Group, "artUrl", string.Empty, ValueWriters.Nullable(new StringWriter()));
-
-                Add(_visibleBinding);
-                Add(_payloadBinding);
-                Add(_artBinding);
-                Add(new TriggerBinding(Group, "toggleVisible", () => SetVisible(!_visible)));
-                Add(new TriggerBinding<string>(Group, "selectProvider", OnSelectProvider));
-                Add(new TriggerBinding(Group, "playPause", () => { _controller?.TogglePlayPause(); PublishSnapshot(true); }));
-                Add(new TriggerBinding(Group, "nextTrack", () => { _controller?.NextTrack(); PublishSnapshot(true); }));
-                Add(new TriggerBinding(Group, "prevTrack", () => { _controller?.PreviousTrack(); PublishSnapshot(true); }));
-                Add(new TriggerBinding(Group, "toggleMute", () => { _controller?.ToggleMute(); PublishSnapshot(true); }));
-                Add(new TriggerBinding<float>(Group, "setVolume", v => { _controller?.SetVolume(v); PublishSnapshot(true); }));
-                Add(new TriggerBinding(Group, "spotifyLogin", () => { _controller?.StartSpotifyLogin(); PublishSnapshot(true); }));
-                Add(new TriggerBinding(Group, "spotifyLogout", () => { _controller?.LogoutSpotify(); PublishSnapshot(true); }));
-                Add(new TriggerBinding(Group, "refreshPlaylists", () => { _controller?.RefreshSpotifyLibrary(); PublishSnapshot(true); }));
-                Add(new TriggerBinding<string>(Group, "playSpotifyPlaylist", uri => { _controller?.PlaySpotifyPlaylist(uri); PublishSnapshot(true); }));
-                Add(new TriggerBinding<string>(Group, "selectSpotifyDevice", id => { _controller?.SelectSpotifyDevice(id); PublishSnapshot(true); }));
-                Add(new TriggerBinding<int>(Group, "openYouTubePreset", idx => { _controller?.OpenYouTubePreset(idx); PublishSnapshot(true); }));
-                Add(new TriggerBinding<string>(Group, "openExternalUrl", url => { _controller?.OpenExternalUrl(url); }));
-
-                _bindingsRegistered = true;
-                _visibleBinding.Update(_visible);
-                PublishSnapshot(force: true);
-            }
-            catch (Exception e)
-            {
-                ModDiagnostics.Warn($"UI binding registration failed: {e.Message}");
-            }
-        }
-
-        private void Add(IBinding binding)
-        {
-            var store = GameManager.instance?.userInterface?.bindings;
-            if (store == null) return;
-            store.AddBinding(binding);
-            _bindings.Add(binding);
-        }
-
         private void SetVisible(bool next)
         {
             var inGameplay = GameManager.instance != null && GameManager.instance.gameMode == GameMode.Game;
@@ -110,19 +83,20 @@ namespace SpotifyAndYTPRadio
 
         private void OnSelectProvider(string provider)
         {
-            if (_controller == null) return;
+            var ctrl = Controller;
+            if (ctrl == null) return;
             if (string.Equals(provider, "spotify", StringComparison.OrdinalIgnoreCase))
-                _controller.SelectProvider(StreamingProvider.Spotify);
+                ctrl.SelectProvider(StreamingProvider.Spotify);
             else if (string.Equals(provider, "ytp", StringComparison.OrdinalIgnoreCase))
-                _controller.SelectProvider(StreamingProvider.YouTubePremium);
+                ctrl.SelectProvider(StreamingProvider.YouTubePremium);
             else
-                _controller.SelectProvider(StreamingProvider.None);
+                ctrl.SelectProvider(StreamingProvider.None);
             PublishSnapshot(true);
         }
 
         private void PublishSnapshot(bool force)
         {
-            var ctrl = _controller ?? StreamingRadioControllerSystem.Instance;
+            var ctrl = Controller;
             var artUrl = ctrl != null ? (ctrl.GetCurrentTrackSnapshot().AlbumArtUrl ?? string.Empty) : string.Empty;
             if (force || !string.Equals(artUrl, _lastArtUrl, StringComparison.Ordinal))
             {
@@ -130,20 +104,19 @@ namespace SpotifyAndYTPRadio
                 _artBinding?.Update(artUrl);
             }
 
-            var payload = BuildJson();
+            var payload = BuildJson(ctrl);
             if (!force && string.Equals(payload, _lastPayload, StringComparison.Ordinal))
                 return;
             _lastPayload = payload;
             _payloadBinding?.Update(payload);
         }
 
-        private string BuildJson()
+        private static string BuildJson(StreamingRadioControllerSystem ctrl)
         {
             var sb = new StringBuilder(4096);
             var locale = LocalizationCatalog.NormalizeLocale(Mod.CurrentLocale);
             string L(string k, string f) => LocalizationCatalog.GetText(locale, k, f);
 
-            var ctrl = _controller ?? StreamingRadioControllerSystem.Instance;
             var track = ctrl != null ? ctrl.GetCurrentTrackSnapshot() : new NowPlayingState();
             var settings = ctrl?.Settings;
             var playlists = ctrl != null ? ctrl.GetPlaylistsSnapshot() : new List<SpotifyPlaylistItem>();
@@ -276,27 +249,6 @@ namespace SpotifyAndYTPRadio
         private static void Bool(StringBuilder sb, string key, bool val)
         {
             sb.Append(SimpleJson.EscapeString(key)).Append(':').Append(val ? "true" : "false");
-        }
-
-        private void OnDestroy()
-        {
-            try
-            {
-                var store = GameManager.instance?.userInterface?.bindings;
-                if (store != null)
-                {
-                    for (var i = 0; i < _bindings.Count; i++)
-                        store.RemoveBinding(_bindings[i]);
-                }
-            }
-            catch
-            {
-            }
-            finally
-            {
-                _bindings.Clear();
-                _bindingsRegistered = false;
-            }
         }
     }
 }

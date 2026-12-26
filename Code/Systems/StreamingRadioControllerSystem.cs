@@ -90,14 +90,20 @@ namespace SpotifyAndYTPRadio
 
         public RadioSettings Settings => _settings;
 
-        public void Initialize(RadioSettings settings, string customRadiosDir)
+        public void Initialize(RadioSettings settings, string customRadiosDir, string modRoot = null)
         {
             _settings = settings;
-            _customRadiosDir = customRadiosDir;
+            if (!string.IsNullOrWhiteSpace(customRadiosDir))
+            {
+                _customRadiosDir = customRadiosDir;
+            }
+            if (!string.IsNullOrWhiteSpace(modRoot))
+            {
+                _mediaBridge?.SetModRoot(modRoot);
+            }
             _spotifyApi?.SetClientId(settings?.SpotifyClientId);
             _extBridge?.TryAttach(_customRadiosDir);
             AttachBridgeCallbacks();
-            _volume = ExtendedRadioBridge.GetCurrentRadioVolume();
             if (_spotifyApi != null && _spotifyApi.IsAuthenticated)
             {
                 _ = RefreshSpotifyLibraryAsync();
@@ -126,13 +132,13 @@ namespace SpotifyAndYTPRadio
                 }
             }
 
+            if (GameManager.instance == null || GameManager.instance.gameMode != GameMode.Game)
+                return;
+
             if (!_clipHooked && _extBridge != null && AudioManager.instance?.radio != null)
             {
                 _clipHooked = _extBridge.HookClipChanged(OnNativeClipChanged);
             }
-
-            if (GameManager.instance == null || GameManager.instance.gameMode != GameMode.Game)
-                return;
 
             // Detect station changes even if ExtendedRadio hook fired before we attached
             var stationName = ExtendedRadioBridge.GetCurrentStationName();
