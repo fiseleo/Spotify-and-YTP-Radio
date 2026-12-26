@@ -527,13 +527,24 @@ namespace SpotifyAndYTPRadio
 
                 if (active == StreamingProvider.Spotify)
                 {
+                    var spLocal = _mediaBridge.GetSpotifyLocalState();
                     if (_spotifyApi != null && _spotifyApi.IsAuthenticated)
                     {
                         resolved = await _spotifyApi.GetPlaybackStateAsync().ConfigureAwait(false);
                     }
-                    if (resolved == null || (string.IsNullOrEmpty(resolved.Title) && _mediaBridge.GetSpotifyLocalState().IsConnected))
+                    if (resolved == null || (string.IsNullOrEmpty(resolved.Title) && spLocal.IsConnected))
                     {
-                        resolved = _mediaBridge.GetSpotifyLocalState();
+                        resolved = spLocal;
+                    }
+                    else if (!string.IsNullOrWhiteSpace(spLocal.AlbumArtUrl))
+                    {
+                        var sameTrack = !string.IsNullOrWhiteSpace(spLocal.Title) &&
+                                        string.Equals(spLocal.Title, resolved.Title, StringComparison.OrdinalIgnoreCase);
+                        if (string.IsNullOrWhiteSpace(resolved.AlbumArtUrl) ||
+                            (sameTrack && spLocal.AlbumArtUrl.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            resolved.AlbumArtUrl = spLocal.AlbumArtUrl;
+                        }
                     }
                 }
                 else if (active == StreamingProvider.YouTubePremium)

@@ -1,11 +1,17 @@
 import React from "react";
 import { bindValue, trigger, useValue } from "cs2/api";
-import { Portal } from "cs2/ui";
+import { radio } from "cs2/bindings";
+import { getModule } from "cs2/modding";
+import { Scrollable } from "cs2/ui";
 
 const GROUP = "syr";
 const payload$ = bindValue(GROUP, "payload", "{}");
-const visible$ = bindValue(GROUP, "visible", false);
-const EMPTY_DATA = Object.freeze({ ui: {}, track: {}, spotify: { playlists: [], devices: [] }, youtube: { presets: [] } });
+const artUrl$ = bindValue(GROUP, "artUrl", "");
+const STATION_DETAIL_MODULE = "game-ui/game/components/radio/radio-panel/station-detail/station-detail.tsx";
+const stationDetailClasses = getModule(
+  "game-ui/game/components/radio/radio-panel/station-detail/station-detail.module.scss",
+  "classes"
+) || {};
 
 function tr(ui, key, fallback) {
   const v = ui && ui[key];
@@ -37,90 +43,216 @@ function formatMs(ms) {
 }
 
 const styles = {
-  shell: {
-    position: "absolute",
-    top: "50%",
-    left: "50%",
-    transform: "translate(-50%, -50%)",
-    width: "520rem",
-    height: "480rem",
-    background: "linear-gradient(165deg, rgba(16,24,34,0.97), rgba(10,14,22,0.97))",
-    border: "1rem solid rgba(110,165,205,0.45)",
-    borderRadius: "14rem",
-    boxShadow: "0 18rem 44rem rgba(0,0,0,0.62)",
+  panel: {
+    width: "385rem",
+    height: "100%",
+    display: "flex",
+    flexDirection: "column",
+    padding: "12rem 14rem",
+    boxSizing: "border-box",
     color: "#ecf4ff",
-    pointerEvents: "auto",
+    background: "linear-gradient(180deg, rgba(20,28,38,0.92), rgba(14,19,28,0.95))",
     overflow: "hidden"
   },
   header: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    padding: "12rem 16rem",
-    borderBottom: "1rem solid rgba(120,165,200,0.28)"
+    marginBottom: "8rem",
+    flexShrink: 0
   },
-  title: { fontSize: "16rem", fontWeight: 700 },
-  meta: { fontSize: "10rem", color: "#9eb8d2" },
-  tabs: { display: "flex", gap: "8rem", padding: "10rem 14rem" },
+  headerTitle: {
+    fontSize: "14rem",
+    fontWeight: 700,
+    color: "#f4f8ff",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis"
+  },
+  statusDot: {
+    width: "8rem",
+    height: "8rem",
+    borderRadius: "999rem",
+    marginRight: "6rem",
+    flexShrink: 0
+  },
+  tabs: {
+    display: "flex",
+    gap: "6rem",
+    marginBottom: "10rem",
+    flexShrink: 0
+  },
   tab: {
-    border: "1rem solid rgba(120,160,196,0.45)",
-    borderRadius: "8rem",
-    background: "rgba(38,60,84,0.5)",
-    color: "#dce9f8",
-    padding: "5rem 12rem",
-    fontSize: "12rem",
+    border: "1rem solid rgba(130,175,215,0.4)",
+    borderRadius: "7rem",
+    background: "rgba(38,56,78,0.55)",
+    color: "#d4e4f7",
+    padding: "4rem 10rem",
+    fontSize: "11rem",
     cursor: "pointer"
   },
   tabActive: {
-    border: "1rem solid rgba(145,200,240,0.9)",
-    background: "rgba(62,108,154,0.7)",
-    color: "#ffffff"
+    border: "1rem solid rgba(145,205,250,0.9)",
+    background: "rgba(62,112,162,0.78)",
+    color: "#ffffff",
+    fontWeight: 700
   },
-  content: { height: "380rem", overflowY: "auto", padding: "4rem 14rem 14rem 14rem" },
+  scrollArea: {
+    flex: "1 1 auto",
+    minHeight: 0,
+    overflowY: "auto"
+  },
   card: {
-    background: "rgba(26,40,56,0.68)",
-    border: "1rem solid rgba(110,150,185,0.34)",
+    background: "rgba(28,42,58,0.72)",
+    border: "1rem solid rgba(110,150,185,0.32)",
     borderRadius: "10rem",
-    padding: "10rem 12rem",
-    marginBottom: "10rem"
+    padding: "10rem",
+    marginBottom: "8rem"
   },
-  row: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8rem" },
+  row: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "8rem"
+  },
   btn: {
-    border: "1rem solid rgba(130,175,215,0.65)",
-    borderRadius: "8rem",
-    background: "rgba(56,96,136,0.65)",
+    border: "1rem solid rgba(130,175,215,0.6)",
+    borderRadius: "7rem",
+    background: "rgba(52,88,124,0.7)",
     color: "#eff7ff",
     fontSize: "11rem",
-    padding: "5rem 10rem",
+    padding: "4rem 9rem",
     cursor: "pointer"
   },
+  btnSmall: {
+    border: "1rem solid rgba(130,175,215,0.55)",
+    borderRadius: "6rem",
+    background: "rgba(44,74,104,0.75)",
+    color: "#eff7ff",
+    fontSize: "11rem",
+    fontWeight: 700,
+    padding: "2rem 8rem",
+    cursor: "pointer",
+    minWidth: "24rem",
+    textAlign: "center"
+  },
   btnSpotify: {
-    border: "1rem solid rgba(29,185,84,0.85)",
+    border: "1rem solid rgba(29,185,84,0.88)",
     background: "rgba(29,185,84,0.32)",
-    color: "#d9ffea"
+    color: "#dbffea"
   },
   btnYouTube: {
-    border: "1rem solid rgba(255,0,51,0.85)",
+    border: "1rem solid rgba(255,0,51,0.88)",
     background: "rgba(255,0,51,0.28)",
-    color: "#ffe0e6"
+    color: "#ffe1e7"
   },
-  muted: { fontSize: "11rem", color: "#9eb8d2" },
+  muted: {
+    fontSize: "10rem",
+    color: "#9eb8d2"
+  },
   pill: {
     borderRadius: "999rem",
-    padding: "2rem 8rem",
-    fontSize: "10rem",
+    padding: "2rem 7rem",
+    fontSize: "9rem",
     border: "1rem solid rgba(120,165,200,0.45)",
-    background: "rgba(38,60,84,0.65)"
+    background: "rgba(38,60,84,0.7)",
+    color: "#d4e6f8"
+  },
+  cover: {
+    width: "116rem",
+    height: "116rem",
+    borderRadius: "10rem",
+    border: "1rem solid rgba(255,255,255,0.22)",
+    boxShadow: "0 8rem 20rem rgba(0,0,0,0.45)",
+    flexShrink: 0,
+    objectFit: "cover"
+  },
+  coverFallback: {
+    width: "116rem",
+    height: "116rem",
+    borderRadius: "10rem",
+    border: "1rem solid rgba(255,255,255,0.16)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: "38rem",
+    fontWeight: 700,
+    flexShrink: 0
   }
 };
 
 function TabButton({ label, active, onClick }) {
-  return React.createElement("button", { type: "button", style: active ? { ...styles.tab, ...styles.tabActive } : styles.tab, onClick }, label);
+  return React.createElement(
+    "button",
+    {
+      type: "button",
+      style: active ? { ...styles.tab, ...styles.tabActive } : styles.tab,
+      onClick
+    },
+    label
+  );
 }
 
-function NowPlayingTab({ data, ui }) {
+function VolumeBar({ volume, muted, accent, ui }) {
+  const pct = Math.max(0, Math.min(100, Number(volume) || 0));
+  const setPct = (nextPct) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(nextPct)));
+    safeTrigger("setVolume", clamped / 100);
+  };
+  const onTrackClick = (e) => {
+    if (!e || !e.currentTarget || typeof e.currentTarget.getBoundingClientRect !== "function") return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return;
+    const ratio = (e.clientX - rect.left) / rect.width;
+    setPct(ratio * 100);
+  };
+
+  return React.createElement(
+    "div",
+    { style: { marginTop: "10rem" } },
+    React.createElement(
+      "div",
+      { style: { ...styles.row, marginBottom: "5rem" } },
+      React.createElement("span", { style: styles.muted }, tr(ui, "volume", "Volume")),
+      React.createElement("span", { style: { fontSize: "10rem", fontWeight: 700, color: muted ? "#ff9eab" : "#d9ecff" } }, muted ? tr(ui, "mute", "Mute") : `${pct}%`)
+    ),
+    React.createElement(
+      "div",
+      { style: { display: "flex", alignItems: "center", gap: "6rem" } },
+      React.createElement("button", { type: "button", style: styles.btnSmall, onClick: () => setPct(pct - 10) }, "-"),
+      React.createElement(
+        "div",
+        {
+          onClick: onTrackClick,
+          style: {
+            flex: "1 1 auto",
+            height: "12rem",
+            borderRadius: "999rem",
+            background: "rgba(255,255,255,0.16)",
+            border: "1rem solid rgba(255,255,255,0.18)",
+            overflow: "hidden",
+            cursor: "pointer",
+            position: "relative"
+          }
+        },
+        React.createElement("div", {
+          style: {
+            width: `${muted ? 0 : pct}%`,
+            height: "100%",
+            borderRadius: "999rem",
+            background: accent
+          }
+        })
+      ),
+      React.createElement("button", { type: "button", style: styles.btnSmall, onClick: () => setPct(pct + 10) }, "+")
+    )
+  );
+}
+
+function NowPlayingTab({ data, ui, artUrl }) {
   const track = data.track || {};
   const provider = data.provider || "none";
+  const accent = provider === "spotify" ? "#1DB954" : provider === "youtubepremium" ? "#FF2B4F" : "#5ca4e6";
   const progressPct = Number(track.durationMs) > 0
     ? Math.min(100, Math.max(0, (Number(track.progressMs || 0) * 100) / Number(track.durationMs)))
     : 0;
@@ -133,22 +265,34 @@ function NowPlayingTab({ data, ui }) {
       { style: styles.card },
       React.createElement(
         "div",
-        { style: { display: "flex", gap: "8rem", flexWrap: "wrap" } },
-        React.createElement("button", {
-          type: "button",
-          style: { ...styles.btn, ...(provider === "spotify" ? styles.btnSpotify : null) },
-          onClick: () => safeTrigger("selectProvider", "spotify")
-        }, tr(ui, "provider_spotify", "Spotify")),
-        React.createElement("button", {
-          type: "button",
-          style: { ...styles.btn, ...(provider === "youtubepremium" ? styles.btnYouTube : null) },
-          onClick: () => safeTrigger("selectProvider", "ytp")
-        }, tr(ui, "provider_ytp", "YT Premium")),
-        React.createElement("button", {
-          type: "button",
-          style: styles.btn,
-          onClick: () => safeTrigger("selectProvider", "off")
-        }, tr(ui, "provider_off", "Off"))
+        { style: { display: "flex", gap: "6rem", flexWrap: "wrap" } },
+        React.createElement(
+          "button",
+          {
+            type: "button",
+            style: { ...styles.btn, ...(provider === "spotify" ? styles.btnSpotify : null) },
+            onClick: () => safeTrigger("selectProvider", "spotify")
+          },
+          tr(ui, "provider_spotify", "Spotify")
+        ),
+        React.createElement(
+          "button",
+          {
+            type: "button",
+            style: { ...styles.btn, ...(provider === "youtubepremium" ? styles.btnYouTube : null) },
+            onClick: () => safeTrigger("selectProvider", "ytp")
+          },
+          tr(ui, "provider_ytp", "YT Premium")
+        ),
+        React.createElement(
+          "button",
+          {
+            type: "button",
+            style: styles.btn,
+            onClick: () => safeTrigger("selectProvider", "off")
+          },
+          tr(ui, "provider_off", "Off")
+        )
       )
     ),
     React.createElement(
@@ -157,38 +301,86 @@ function NowPlayingTab({ data, ui }) {
       React.createElement(
         "div",
         { style: { display: "flex", gap: "12rem", alignItems: "center" } },
-        track.artUrl
-          ? React.createElement("img", { src: track.artUrl, alt: "art", style: { width: "74rem", height: "74rem", borderRadius: "8rem", border: "1rem solid rgba(255,255,255,0.2)" } })
-          : React.createElement("div", {
-              style: {
-                width: "74rem",
-                height: "74rem",
-                borderRadius: "8rem",
-                background: provider === "spotify" ? "rgba(29,185,84,0.25)" : provider === "youtubepremium" ? "rgba(255,0,51,0.25)" : "rgba(70,95,120,0.35)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: "24rem",
-                fontWeight: 700
-              }
-            }, provider === "spotify" ? "S" : provider === "youtubepremium" ? "Y" : "♪"),
+        artUrl
+          ? React.createElement("img", { src: artUrl, alt: "cover", style: styles.cover })
+          : React.createElement(
+              "div",
+              {
+                style: {
+                  ...styles.coverFallback,
+                  background: provider === "spotify" ? "rgba(29,185,84,0.24)" : provider === "youtubepremium" ? "rgba(255,0,51,0.24)" : "rgba(65,92,118,0.38)"
+                }
+              },
+              provider === "spotify" ? "S" : provider === "youtubepremium" ? "Y" : "♪"
+            ),
         React.createElement(
           "div",
           { style: { flex: "1 1 auto", minWidth: 0 } },
-          React.createElement("div", { style: { fontSize: "15rem", fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, track.title || tr(ui, "nothing_playing", "Nothing playing")),
-          React.createElement("div", { style: { fontSize: "12rem", color: "#c2d8ef", marginTop: "3rem" } }, track.artist || tr(ui, "select_source_hint", "Pick Spotify or YouTube Premium.")),
-          track.album ? React.createElement("div", { style: { ...styles.muted, marginTop: "2rem" } }, track.album) : null,
-          track.source ? React.createElement("span", { style: { ...styles.pill, display: "inline-block", marginTop: "5rem" } }, track.source) : null
+          React.createElement(
+            "div",
+            {
+              style: {
+                fontSize: "14rem",
+                fontWeight: 700,
+                lineHeight: "1.25",
+                color: "#ffffff",
+                wordBreak: "break-word",
+                overflow: "hidden",
+                maxHeight: "36rem"
+              }
+            },
+            track.title || tr(ui, "nothing_playing", "Nothing playing")
+          ),
+          React.createElement(
+            "div",
+            {
+              style: {
+                fontSize: "11rem",
+                color: "#c8ddf2",
+                marginTop: "4rem",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis"
+              }
+            },
+            track.artist || tr(ui, "select_source_hint", "Pick Spotify or YouTube Premium.")
+          ),
+          track.album
+            ? React.createElement(
+                "div",
+                {
+                  style: {
+                    ...styles.muted,
+                    marginTop: "2rem",
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis"
+                  }
+                },
+                track.album
+              )
+            : null,
+          track.source
+            ? React.createElement(
+                "div",
+                { style: { marginTop: "6rem" } },
+                React.createElement("span", { style: styles.pill }, track.source)
+              )
+            : null
         )
       ),
       Number(track.durationMs) > 0
         ? React.createElement(
             "div",
             { style: { marginTop: "10rem" } },
-            React.createElement("div", { style: { height: "5rem", borderRadius: "4rem", background: "rgba(255,255,255,0.14)", overflow: "hidden" } },
-              React.createElement("div", { style: { width: `${progressPct}%`, height: "100%", background: provider === "spotify" ? "#1DB954" : "#FF0033" } })
+            React.createElement(
+              "div",
+              { style: { height: "5rem", borderRadius: "4rem", background: "rgba(255,255,255,0.14)", overflow: "hidden" } },
+              React.createElement("div", { style: { width: `${progressPct}%`, height: "100%", background: accent } })
             ),
-            React.createElement("div", { style: { ...styles.row, marginTop: "3rem", fontSize: "10rem", color: "#9eb8d2" } },
+            React.createElement(
+              "div",
+              { style: { ...styles.row, marginTop: "3rem", fontSize: "9rem", color: "#9eb8d2" } },
               React.createElement("span", null, formatMs(track.progressMs)),
               React.createElement("span", null, formatMs(track.durationMs))
             )
@@ -196,22 +388,13 @@ function NowPlayingTab({ data, ui }) {
         : null,
       React.createElement(
         "div",
-        { style: { display: "flex", gap: "8rem", marginTop: "12rem", flexWrap: "wrap", alignItems: "center" } },
+        { style: { display: "flex", gap: "6rem", marginTop: "10rem", flexWrap: "wrap", alignItems: "center" } },
         React.createElement("button", { type: "button", style: styles.btn, onClick: () => safeTrigger("prevTrack") }, tr(ui, "prev", "Prev")),
-        React.createElement("button", { type: "button", style: styles.btn, onClick: () => safeTrigger("playPause") }, track.playing ? tr(ui, "pause", "Pause") : tr(ui, "play", "Play")),
+        React.createElement("button", { type: "button", style: { ...styles.btn, borderColor: accent }, onClick: () => safeTrigger("playPause") }, track.playing ? tr(ui, "pause", "Pause") : tr(ui, "play", "Play")),
         React.createElement("button", { type: "button", style: styles.btn, onClick: () => safeTrigger("nextTrack") }, tr(ui, "next", "Next")),
-        React.createElement("button", { type: "button", style: styles.btn, onClick: () => safeTrigger("toggleMute") }, data.muted ? tr(ui, "unmute", "Unmute") : tr(ui, "mute", "Mute")),
-        React.createElement("span", { style: { ...styles.muted, marginLeft: "auto" } }, `${tr(ui, "volume", "Volume")}: ${Number(data.volume || 0)}%`)
+        React.createElement("button", { type: "button", style: styles.btn, onClick: () => safeTrigger("toggleMute") }, data.muted ? tr(ui, "unmute", "Unmute") : tr(ui, "mute", "Mute"))
       ),
-      React.createElement("input", {
-        type: "range",
-        min: 0,
-        max: 100,
-        step: 2,
-        value: Number(data.volume || 0),
-        onChange: (e) => safeTrigger("setVolume", Number(e.target.value || 0) / 100),
-        style: { width: "100%", marginTop: "6rem" }
-      })
+      React.createElement(VolumeBar, { volume: data.volume, muted: !!data.muted, accent, ui })
     )
   );
 }
@@ -227,17 +410,21 @@ function SpotifyTab({ data, ui }) {
     React.createElement(
       "div",
       { style: styles.card },
-      React.createElement("div", { style: styles.row },
-        React.createElement("strong", null, "Spotify Web API (OAuth PKCE)"),
-        React.createElement("span", { style: { ...styles.pill, ...(sp.authenticated ? styles.btnSpotify : null) } }, sp.authenticated ? "Connected" : (sp.localActive ? "Desktop App Active" : "Not Connected"))
-      ),
-      !sp.hasClientId && !sp.authenticated
-        ? React.createElement("div", { style: { ...styles.muted, marginTop: "6rem" } }, tr(ui, "sp_client_id_hint", "Set Spotify Client ID in Options."))
-        : null,
-      sp.status ? React.createElement("div", { style: { fontSize: "10rem", color: "#ffe3a8", marginTop: "4rem" } }, sp.status) : null,
       React.createElement(
         "div",
-        { style: { display: "flex", gap: "8rem", marginTop: "8rem", flexWrap: "wrap" } },
+        { style: styles.row },
+        React.createElement("strong", { style: { fontSize: "11rem" } }, "Spotify Web API (PKCE)"),
+        React.createElement("span", { style: { ...styles.pill, ...(sp.authenticated ? styles.btnSpotify : null) } }, sp.authenticated ? "Connected" : (sp.localActive ? "App Active" : "Idle"))
+      ),
+      !sp.hasClientId && !sp.authenticated
+        ? React.createElement("div", { style: { ...styles.muted, marginTop: "5rem" } }, tr(ui, "sp_client_id_hint", "Set Spotify Client ID in Options."))
+        : null,
+      sp.status
+        ? React.createElement("div", { style: { fontSize: "10rem", color: "#ffe3a8", marginTop: "4rem" } }, sp.status)
+        : null,
+      React.createElement(
+        "div",
+        { style: { display: "flex", gap: "6rem", marginTop: "8rem", flexWrap: "wrap" } },
         sp.authenticated
           ? React.createElement("button", { type: "button", style: styles.btn, onClick: () => safeTrigger("refreshPlaylists") }, tr(ui, "sp_refresh", "Refresh Playlists"))
           : React.createElement("button", { type: "button", style: { ...styles.btn, ...styles.btnSpotify }, onClick: () => safeTrigger("spotifyLogin"), disabled: !!sp.loggingIn }, tr(ui, "sp_login", "Connect Spotify Web API")),
@@ -251,10 +438,10 @@ function SpotifyTab({ data, ui }) {
       ? React.createElement(
           "div",
           { style: styles.card },
-          React.createElement("div", { style: { fontWeight: 700, fontSize: "12rem", marginBottom: "6rem" } }, tr(ui, "sp_devices", "Playback Devices")),
+          React.createElement("div", { style: { fontWeight: 700, fontSize: "11rem", marginBottom: "5rem" } }, tr(ui, "sp_devices", "Playback Devices")),
           React.createElement(
             "div",
-            { style: { display: "flex", gap: "6rem", flexWrap: "wrap" } },
+            { style: { display: "flex", gap: "5rem", flexWrap: "wrap" } },
             devices.map((d, i) =>
               React.createElement("button", {
                 key: `dev-${i}`,
@@ -269,15 +456,17 @@ function SpotifyTab({ data, ui }) {
     React.createElement(
       "div",
       { style: styles.card },
-      React.createElement("div", { style: { fontWeight: 700, fontSize: "12rem", marginBottom: "6rem" } }, `${tr(ui, "sp_playlists", "Your Playlists")} (${playlists.length})`),
+      React.createElement("div", { style: { fontWeight: 700, fontSize: "11rem", marginBottom: "5rem" } }, `${tr(ui, "sp_playlists", "Your Playlists")} (${playlists.length})`),
       playlists.length === 0
         ? React.createElement("div", { style: styles.muted }, tr(ui, "sp_no_playlists", "No playlists loaded yet."))
         : playlists.map((p, i) =>
             React.createElement(
               "div",
               { key: `pl-${i}`, style: { ...styles.row, padding: "5rem 0", borderBottom: "1rem solid rgba(255,255,255,0.08)" } },
-              React.createElement("div", { style: { minWidth: 0 } },
-                React.createElement("div", { style: { fontSize: "12rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, p.name || "Playlist"),
+              React.createElement(
+                "div",
+                { style: { minWidth: 0 } },
+                React.createElement("div", { style: { fontSize: "11rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, p.name || "Playlist"),
                 React.createElement("div", { style: styles.muted }, `${Number(p.count || 0)} tracks`)
               ),
               React.createElement("button", { type: "button", style: { ...styles.btn, ...styles.btnSpotify }, onClick: () => safeTrigger("playSpotifyPlaylist", p.uri) }, tr(ui, "play", "Play"))
@@ -297,106 +486,99 @@ function YouTubeTab({ data, ui }) {
     React.createElement(
       "div",
       { style: styles.card },
-      React.createElement("div", { style: styles.row },
-        React.createElement("strong", null, tr(ui, "yt_presets", "YouTube Premium Presets")),
+      React.createElement(
+        "div",
+        { style: styles.row },
+        React.createElement("strong", { style: { fontSize: "11rem" } }, tr(ui, "yt_presets", "YouTube Premium Presets")),
         React.createElement("span", { style: { ...styles.pill, ...(yt.active ? styles.btnYouTube : null) } }, yt.active ? tr(ui, "yt_status_active", "Browser media detected") : "Idle")
       ),
-      !yt.active ? React.createElement("div", { style: { ...styles.muted, marginTop: "6rem" } }, tr(ui, "yt_status_idle", "No active browser session.")) : null
+      !yt.active
+        ? React.createElement("div", { style: { ...styles.muted, marginTop: "5rem" } }, tr(ui, "yt_status_idle", "No active browser session."))
+        : null
     ),
     presets.map((p, i) =>
       React.createElement(
         "div",
         { key: `yt-${i}`, style: { ...styles.card, ...styles.row } },
-        React.createElement("div", { style: { minWidth: 0 } },
-          React.createElement("div", { style: { fontSize: "13rem", fontWeight: 600 } }, p.name || `Preset ${p.index}`),
-          React.createElement("div", { style: { ...styles.muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "330rem" } }, p.url || "")
+        React.createElement(
+          "div",
+          { style: { minWidth: 0, flex: "1 1 auto" } },
+          React.createElement("div", { style: { fontSize: "12rem", fontWeight: 600 } }, p.name || `Preset ${p.index}`),
+          React.createElement("div", { style: { ...styles.muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, p.url || "")
         ),
-        React.createElement("button", { type: "button", style: { ...styles.btn, ...styles.btnYouTube }, onClick: () => safeTrigger("openYouTubePreset", Number(p.index || (i + 1))) }, tr(ui, "yt_switch_open", "Switch & Open"))
+        React.createElement("button", { type: "button", style: { ...styles.btn, ...styles.btnYouTube, flexShrink: 0 }, onClick: () => safeTrigger("openYouTubePreset", Number(p.index || (i + 1))) }, tr(ui, "yt_switch_open", "Switch & Open"))
       )
     )
   );
 }
 
-function RadioPanel() {
-  const visible = useValue(visible$);
+function EmbeddedStreamingRadioPanel() {
   const payloadText = useValue(payload$);
+  const artUrl = useValue(artUrl$);
   const [tab, setTab] = React.useState("now");
-  const data = React.useMemo(() => (visible ? safeParse(payloadText) : EMPTY_DATA), [visible, payloadText]);
+  const data = React.useMemo(() => safeParse(payloadText), [payloadText]);
   const ui = data.ui || {};
 
-  let content = React.createElement(NowPlayingTab, { data, ui });
+  let content = React.createElement(NowPlayingTab, { data, ui, artUrl });
   if (tab === "spotify") content = React.createElement(SpotifyTab, { data, ui });
   if (tab === "ytp") content = React.createElement(YouTubeTab, { data, ui });
 
+  const body = Scrollable
+    ? React.createElement(Scrollable, { style: styles.scrollArea }, content)
+    : React.createElement("div", { style: styles.scrollArea }, content);
+
   return React.createElement(
-    Portal,
-    null,
+    "div",
+    {
+      className: stationDetailClasses.stationDetail || undefined,
+      style: styles.panel
+    },
     React.createElement(
       "div",
-      {
-        style: {
-          ...styles.shell,
-          opacity: visible ? 1 : 0,
-          visibility: visible ? "visible" : "hidden",
-          pointerEvents: visible ? "auto" : "none"
-        }
-      },
+      { style: styles.header },
       React.createElement(
         "div",
-        { style: styles.header },
-        React.createElement("div", null,
-          React.createElement("div", { style: styles.title }, tr(ui, "title", "Spotify & YTP Radio")),
-          React.createElement("div", { style: { ...styles.meta, color: data.extConnected ? "#8ef0b8" : "#ffe3a8" } }, data.extConnected ? tr(ui, "ext_ready", "ExtendedRadio connected") : tr(ui, "ext_missing", "ExtendedRadio (75862) not detected."))
-        ),
-        React.createElement("button", { type: "button", style: styles.btn, onClick: () => safeTrigger("toggleVisible") }, tr(ui, "close", "Close"))
+        { style: { display: "flex", alignItems: "center", minWidth: 0 } },
+        React.createElement("div", {
+          style: {
+            ...styles.statusDot,
+            background: data.extConnected ? "#3be082" : "#ffcb6b"
+          }
+        }),
+        React.createElement("div", { style: styles.headerTitle }, tr(ui, "title", "Spotify & YTP Radio"))
       ),
-      React.createElement(
-        "div",
-        { style: styles.tabs },
-        React.createElement(TabButton, { label: tr(ui, "tab_now", "Now Playing"), active: tab === "now", onClick: () => setTab("now") }),
-        React.createElement(TabButton, { label: tr(ui, "tab_spotify", "Spotify"), active: tab === "spotify", onClick: () => setTab("spotify") }),
-        React.createElement(TabButton, { label: tr(ui, "tab_ytp", "YT Premium"), active: tab === "ytp", onClick: () => setTab("ytp") })
-      ),
-      data.toast ? React.createElement("div", { style: { padding: "0 14rem 6rem 14rem", fontSize: "11rem", color: "#ffe3a8" } }, data.toast) : null,
-      React.createElement("div", { style: styles.content }, content)
-    )
+      React.createElement("span", { style: styles.muted }, `v${data.version || "1.1.0"}`)
+    ),
+    React.createElement(
+      "div",
+      { style: styles.tabs },
+      React.createElement(TabButton, { label: tr(ui, "tab_now", "Now Playing"), active: tab === "now", onClick: () => setTab("now") }),
+      React.createElement(TabButton, { label: tr(ui, "tab_spotify", "Spotify"), active: tab === "spotify", onClick: () => setTab("spotify") }),
+      React.createElement(TabButton, { label: tr(ui, "tab_ytp", "YT Premium"), active: tab === "ytp", onClick: () => setTab("ytp") })
+    ),
+    data.toast
+      ? React.createElement("div", { style: { fontSize: "10rem", color: "#ffe3a8", marginBottom: "6rem", flexShrink: 0 } }, data.toast)
+      : null,
+    body
   );
 }
 
-function LauncherButton() {
-  const visible = useValue(visible$);
-  return React.createElement(
-    Portal,
-    null,
-    React.createElement(
-      "div",
-      { style: { position: "absolute", top: "68rem", right: "86rem", pointerEvents: "auto", zIndex: 50 } },
-      React.createElement(
-        "button",
-        {
-          type: "button",
-          onClick: () => safeTrigger("toggleVisible"),
-          style: {
-            border: "1rem solid rgba(110,210,160,0.8)",
-            borderRadius: "10rem",
-            background: visible ? "rgba(29,185,84,0.9)" : "rgba(28,54,48,0.9)",
-            color: "#eef7ff",
-            padding: "7rem 12rem",
-            fontSize: "12rem",
-            fontWeight: 700,
-            cursor: "pointer",
-            boxShadow: "0 6rem 16rem rgba(0,0,0,0.35)"
-          }
-        },
-        "SYR"
-      )
-    )
-  );
-}
+const StreamingStationDetailExtension = (Component) => (props) => {
+  const selectedNetwork = useValue(radio.selectedNetwork$);
+  const selectedStation = useValue(radio.selectedStation$);
+  const isStreaming =
+    selectedNetwork === "Spotify & YT Premium" ||
+    (typeof selectedStation === "string" &&
+      (selectedStation.indexOf("Spotify Radio") >= 0 || selectedStation.indexOf("YouTube Premium Radio") >= 0));
+
+  if (!isStreaming) {
+    return React.createElement(Component, props);
+  }
+  return React.createElement(EmbeddedStreamingRadioPanel, null);
+};
 
 const register = (moduleRegistry) => {
-  moduleRegistry.append("GameTopRight", LauncherButton);
-  moduleRegistry.append("Game", RadioPanel);
+  moduleRegistry.extend(STATION_DETAIL_MODULE, "StationDetail", StreamingStationDetailExtension);
 };
 
 export const hasCSS = false;

@@ -16,6 +16,10 @@ assert(source.includes('safeTrigger("selectProvider"'), "Must trigger selectProv
 assert(source.includes('safeTrigger("spotifyLogin"'), "Must trigger spotifyLogin");
 assert(source.includes('safeTrigger("playSpotifyPlaylist"'), "Must trigger playSpotifyPlaylist");
 assert(source.includes('safeTrigger("openYouTubePreset"'), "Must trigger openYouTubePreset");
-assert(source.includes('right: "86rem"'), "SYR button must sit clear of MS2 button");
+assert(source.includes("game-ui/game/components/radio/radio-panel/station-detail/station-detail.tsx"), "Must extend native CS2 Radio Panel StationDetail");
+assert(source.includes('"StationDetail"'), "Must target StationDetail component");
+assert(source.includes('bindValue(GROUP, "artUrl"'), "Must bind dedicated artUrl for album cover art");
+assert(!source.includes("GameTopRight"), "Must not add floating GameTopRight launcher button");
+assert(!source.includes('type: "range"'), "Must not use native range input (renders white box in Coherent)");
 
 console.log("UI regression checks passed.");

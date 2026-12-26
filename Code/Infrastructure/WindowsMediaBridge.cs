@@ -16,6 +16,7 @@ $ProgressPreference = 'SilentlyContinue'
 [Console]::InputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
+Add-Type -AssemblyName System.Drawing
 $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
 function Await-RT($op, $type) {
   $t = $asTaskGeneric.MakeGenericMethod($type).Invoke($null, @($op))
@@ -30,10 +31,66 @@ function Await-Bool($op) {
 }
 $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime]
 $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType=WindowsRuntime]
+$null = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType=WindowsRuntime]
+$null = [Windows.Storage.Streams.IInputStream, Windows.Storage.Streams, ContentType=WindowsRuntime]
+$asStreamForRead = [System.IO.WindowsRuntimeStreamExtensions].GetMethod('AsStreamForRead', [type[]]@([Windows.Storage.Streams.IInputStream]))
 $mgr = Await-RT ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+$script:thumbKeySp = ''
+$script:thumbDataSp = ''
+$script:thumbKeyYt = ''
+$script:thumbDataYt = ''
 function Esc($s) {
   if ($null -eq $s) { return '' }
-  return ($s -replace '\\','\\\\' -replace '""','\""' -replace '[\x00-\x1F]',' ')
+  $sb = New-Object System.Text.StringBuilder
+  for ($i = 0; $i -lt $s.Length; $i++) {
+    $c = [int][char]$s[$i]
+    if ($c -eq 92) { [void]$sb.Append('\\') }
+    elseif ($c -eq 34) { [void]$sb.Append('\""') }
+    elseif ($c -lt 32) { [void]$sb.Append(' ') }
+    elseif ($c -gt 126) { [void]$sb.AppendFormat('\u{0:x4}', $c) }
+    else { [void]$sb.Append($s[$i]) }
+  }
+  return $sb.ToString()
+}
+function Get-ThumbDataUri($kind, $props, $sig) {
+  if ($null -eq $props -or $null -eq $props.Thumbnail -or $null -eq $asStreamForRead) { return '' }
+  if ($kind -eq 'sp' -and $sig -eq $script:thumbKeySp) { return $script:thumbDataSp }
+  if ($kind -eq 'yt' -and $sig -eq $script:thumbKeyYt) { return $script:thumbDataYt }
+  $dataUri = ''
+  try {
+    $rtStream = Await-RT ($props.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
+    if ($null -ne $rtStream) {
+      $netStream = $asStreamForRead.Invoke($null, @($rtStream))
+      $ms = New-Object System.IO.MemoryStream
+      $netStream.CopyTo($ms)
+      if ($ms.Length -gt 0) {
+        $ms.Position = 0
+        $img = [System.Drawing.Image]::FromStream($ms)
+        $w = $img.Width
+        $h = $img.Height
+        if ($w -gt 0 -and $h -gt 0) {
+          $side = [Math]::Min($w, $h)
+          $sx = [int](($w - $side) / 2)
+          $sy = [int](($h - $side) / 2)
+          $bmp = New-Object System.Drawing.Bitmap(160, 160)
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+          $srcRect = New-Object System.Drawing.Rectangle($sx, $sy, $side, $side)
+          $dstRect = New-Object System.Drawing.Rectangle(0, 0, 160, 160)
+          $g.DrawImage($img, $dstRect, $srcRect, [System.Drawing.GraphicsUnit]::Pixel)
+          $outMs = New-Object System.IO.MemoryStream
+          $bmp.Save($outMs, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+          $dataUri = 'data:image/jpeg;base64,' + [Convert]::ToBase64String($outMs.ToArray())
+          $outMs.Dispose(); $g.Dispose(); $bmp.Dispose()
+        }
+        $img.Dispose()
+      }
+      $ms.Dispose(); $netStream.Dispose()
+    }
+  } catch { $dataUri = '' }
+  if ($kind -eq 'sp') { $script:thumbKeySp = $sig; $script:thumbDataSp = $dataUri }
+  else { $script:thumbKeyYt = $sig; $script:thumbDataYt = $dataUri }
+  return $dataUri
 }
 function Is-Playing($s) {
   $pb = $s.GetPlaybackInfo()
@@ -79,22 +136,27 @@ function Find-Session($kind) {
   }
   return $null
 }
-function Read-SessionJson($s) {
-  if ($null -eq $s) { return '{""active"":false,""playing"":false,""title"":"""",""artist"":"""",""album"":"""",""appId"":""""}' }
+function Read-SessionJson($kind, $s) {
+  if ($null -eq $s) { return '{""active"":false,""playing"":false,""title"":"""",""artist"":"""",""album"":"""",""appId"":"""",""art"":""""}' }
   $playing = Is-Playing $s
   $props = Get-Props $s
-  $title = if ($props) { Esc $props.Title } else { '' }
-  $artist = if ($props) { Esc $props.Artist } else { '' }
-  $album = if ($props) { Esc $props.AlbumTitle } else { '' }
+  $rawTitle = if ($props) { [string]$props.Title } else { '' }
+  $rawArtist = if ($props) { [string]$props.Artist } else { '' }
+  $rawAlbum = if ($props) { [string]$props.AlbumTitle } else { '' }
+  $sig = $rawTitle + '|' + $rawArtist + '|' + $rawAlbum
+  $art = Get-ThumbDataUri $kind $props $sig
+  $title = Esc $rawTitle
+  $artist = Esc $rawArtist
+  $album = Esc $rawAlbum
   $app = Esc ([string]$s.SourceAppUserModelId)
-  return '{""active"":true,""playing"":' + ($playing.ToString().ToLower()) + ',""title"":""' + $title + '"",""artist"":""' + $artist + '"",""album"":""' + $album + '"",""appId"":""' + $app + '""}'
+  return '{""active"":true,""playing"":' + ($playing.ToString().ToLower()) + ',""title"":""' + $title + '"",""artist"":""' + $artist + '"",""album"":""' + $album + '"",""appId"":""' + $app + '"",""art"":""' + $art + '""}'
 }
 while ($true) {
   $line = [Console]::In.ReadLine()
   if ($null -eq $line -or $line -eq 'QUIT') { break }
   if ($line -eq 'POLL') {
-    $sp = Read-SessionJson (Find-Session 'sp')
-    $yt = Read-SessionJson (Find-Session 'yt')
+    $sp = Read-SessionJson 'sp' (Find-Session 'sp')
+    $yt = Read-SessionJson 'yt' (Find-Session 'yt')
     [Console]::Out.WriteLine('{""sp"":' + $sp + ',""yt"":' + $yt + '}')
     [Console]::Out.Flush()
   } elseif ($line.StartsWith('CMD|')) {
@@ -247,6 +309,7 @@ while ($true) {
                 Title = SimpleJson.GetString(obj, "title"),
                 Artist = SimpleJson.GetString(obj, "artist"),
                 Album = SimpleJson.GetString(obj, "album"),
+                AlbumArtUrl = SimpleJson.GetString(obj, "art"),
                 DeviceName = SimpleJson.GetString(obj, "appId")
             };
         }

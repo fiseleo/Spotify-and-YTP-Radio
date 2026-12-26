@@ -75,4 +75,16 @@ public class RadioTests
         Assert.Equal("Focus Flow", SimpleJson.GetString(pl, "name"));
         Assert.Equal(42, SimpleJson.GetInt(SimpleJson.GetObject(pl, "tracks"), "total"));
     }
+
+    [Fact]
+    public void SimpleJson_Decodes_Ascii_Unicode_Escapes_For_CJK_Titles()
+    {
+        var payload = @"{""sp"":{""active"":true,""playing"":true,""title"":""\u4f60\u662f\u6211\u7684\u773c"",""artist"":""\u856d\u714c\u5947"",""art"":""data:image/jpeg;base64,/9j/4AAQ""}}";
+        var root = SimpleJson.AsObject(SimpleJson.Parse(payload));
+        var sp = SimpleJson.GetObject(root, "sp");
+
+        Assert.Equal("你是我的眼", SimpleJson.GetString(sp, "title"));
+        Assert.Equal("蕭煌奇", SimpleJson.GetString(sp, "artist"));
+        Assert.Equal("data:image/jpeg;base64,/9j/4AAQ", SimpleJson.GetString(sp, "art"));
+    }
 }

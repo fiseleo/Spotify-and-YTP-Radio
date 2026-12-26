@@ -16,11 +16,12 @@ namespace SpotifyAndYTPRadio
         private readonly List<IBinding> _bindings = new List<IBinding>();
         private ValueBinding<bool> _visibleBinding;
         private ValueBinding<string> _payloadBinding;
+        private ValueBinding<string> _artBinding;
         private bool _visible;
         private bool _bindingsRegistered;
         private string _lastPayload = "{}";
+        private string _lastArtUrl = string.Empty;
         private DateTime _nextPayloadRefreshUtc = DateTime.MinValue;
-        private bool _inputErrorLogged;
 
         public void Initialize(StreamingRadioControllerSystem controller)
         {
@@ -38,36 +39,16 @@ namespace SpotifyAndYTPRadio
                 RegisterBindings();
 
             var inGameplay = GameManager.instance != null && GameManager.instance.gameMode == GameMode.Game;
-            if (!inGameplay && _visible)
+            if (!inGameplay)
             {
-                SetVisible(false);
-            }
-            else if (inGameplay && IsToggleKeyDown())
-            {
-                SetVisible(!_visible);
+                if (_visible) SetVisible(false);
+                return;
             }
 
             if (DateTime.UtcNow >= _nextPayloadRefreshUtc)
             {
                 PublishSnapshot(force: false);
-                _nextPayloadRefreshUtc = DateTime.UtcNow.AddMilliseconds(_visible ? 500 : 1500);
-            }
-        }
-
-        private bool IsToggleKeyDown()
-        {
-            try
-            {
-                return Input.GetKeyDown(KeyCode.F9);
-            }
-            catch (Exception e)
-            {
-                if (!_inputErrorLogged)
-                {
-                    _inputErrorLogged = true;
-                    ModDiagnostics.Warn($"F9 shortcut unavailable: {e.Message}. Use SYR button.");
-                }
-                return false;
+                _nextPayloadRefreshUtc = DateTime.UtcNow.AddMilliseconds(750);
             }
         }
 
@@ -81,9 +62,11 @@ namespace SpotifyAndYTPRadio
 
                 _visibleBinding = new ValueBinding<bool>(Group, "visible", false);
                 _payloadBinding = new ValueBinding<string>(Group, "payload", "{}", ValueWriters.Nullable(new StringWriter()));
+                _artBinding = new ValueBinding<string>(Group, "artUrl", string.Empty, ValueWriters.Nullable(new StringWriter()));
 
                 Add(_visibleBinding);
                 Add(_payloadBinding);
+                Add(_artBinding);
                 Add(new TriggerBinding(Group, "toggleVisible", () => SetVisible(!_visible)));
                 Add(new TriggerBinding<string>(Group, "selectProvider", OnSelectProvider));
                 Add(new TriggerBinding(Group, "playPause", () => { _controller?.TogglePlayPause(); PublishSnapshot(true); }));
@@ -139,6 +122,14 @@ namespace SpotifyAndYTPRadio
 
         private void PublishSnapshot(bool force)
         {
+            var ctrl = _controller ?? StreamingRadioControllerSystem.Instance;
+            var artUrl = ctrl != null ? (ctrl.GetCurrentTrackSnapshot().AlbumArtUrl ?? string.Empty) : string.Empty;
+            if (force || !string.Equals(artUrl, _lastArtUrl, StringComparison.Ordinal))
+            {
+                _lastArtUrl = artUrl;
+                _artBinding?.Update(artUrl);
+            }
+
             var payload = BuildJson();
             if (!force && string.Equals(payload, _lastPayload, StringComparison.Ordinal))
                 return;
@@ -173,7 +164,7 @@ namespace SpotifyAndYTPRadio
             Prop(sb, "title", track.Title); sb.Append(',');
             Prop(sb, "artist", track.Artist); sb.Append(',');
             Prop(sb, "album", track.Album); sb.Append(',');
-            Prop(sb, "artUrl", track.AlbumArtUrl); sb.Append(',');
+            Prop(sb, "artUrl", string.Empty); sb.Append(',');
             Prop(sb, "progressMs", track.ProgressMs); sb.Append(',');
             Prop(sb, "durationMs", track.DurationMs); sb.Append(',');
             Prop(sb, "device", track.DeviceName);
