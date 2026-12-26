@@ -1,5 +1,4 @@
-- Release v1.1.1
-- Fix Windows WASAPI per-app volume and mute control by correcting IAudioSessionControl2 COM vtable slot for GetProcessId, using CLSCTX_ALL, and scanning all active audio output devices
-- Add bidirectional sync with the native CS2 Radio volume slider and mute button
-- Restore previous app volume cleanly when switching between Spotify and YouTube Premium
-- Upgrade embedded UI volume bar to 20 seamless 5-percent clickable segments for reliable clicks at any Coherent UI scale
+- Release v1.1.2
+- Fix crash when adjusting radio volume by moving Windows WASAPI COM volume and mute control out of Unity Mono into the out-of-process .NET Framework 4.8 worker
+- Coalesce rapid volume slider updates asynchronously off the game UI thread and guarantee ordered volume restore when switching channels
+- Remove harmless radio.segmentChanged.update UI log warning

@@ -10,7 +10,7 @@
 
 An **ExtendedRadio** add-on mod for **Cities: Skylines II 1.7** that lets you choose **Spotify** or **YouTube Premium / YouTube Music** as your in-game radio station.
 
-### Features (v1.1.1)
+### Features (v1.1.2)
 - **Native In-Game Radio Panel Integration**: embeds directly inside CS2's Radio Panel (`StationDetail`) when selecting **Spotify and YT Premium**, with no floating buttons or popup windows
 - **Live Album Cover Art**: extracts real album artwork from Windows GSMTC for both **Spotify Desktop** and **Chrome / Edge YouTube Premium** (160x160 JPEG cached per track, zero API key required)
 - **Pure-ASCII Unicode Escaping**: prevents garbled CJK, Japanese, Korean, and emoji song titles on non-UTF-8 Windows locales
@@ -30,7 +30,7 @@ An **ExtendedRadio** add-on mod for **Cities: Skylines II 1.7** that lets you ch
   <!--Link to the forum post where the mod can be discussed-->
   <ForumLink Value="" />
   <!--Version of the mod-->
-  <ModVersion Value="1.1.1" />
+  <ModVersion Value="1.1.2" />
   <!--Recommended version of the base game to use the mod-->
   <GameVersion Value="1.7.*" />
   <!--Dependency for the mod, can be set multiple times-->
@@ -38,11 +38,10 @@ An **ExtendedRadio** add-on mod for **Cities: Skylines II 1.7** that lets you ch
   <!--Required DLC, can be set multiple times.-->
   <RequiredDLC Value="" />
   <!--Change log for new version. Loaded from Properties/ChangeLog.md during build-->
-  <ChangeLog>- Release v1.1.1
-- Fix Windows WASAPI per-app volume and mute control by correcting IAudioSessionControl2 COM vtable slot for GetProcessId, using CLSCTX_ALL, and scanning all active audio output devices
-- Add bidirectional sync with the native CS2 Radio volume slider and mute button
-- Restore previous app volume cleanly when switching between Spotify and YouTube Premium
-- Upgrade embedded UI volume bar to 20 seamless 5-percent clickable segments for reliable clicks at any Coherent UI scale</ChangeLog>
+  <ChangeLog>- Release v1.1.2
+- Fix crash when adjusting radio volume by moving Windows WASAPI COM volume and mute control out of Unity Mono into the out-of-process .NET Framework 4.8 worker
+- Coalesce rapid volume slider updates asynchronously off the game UI thread and guarantee ordered volume restore when switching channels
+- Remove harmless radio.segmentChanged.update UI log warning</ChangeLog>
   <!--External link, can be set multiple times.-->
   <ExternalLink Type="github" Url="https://github.com/fiseleo/Spotify-and-YTP-Radio" />
   <!--Supported values Public, Private, Unlisted-->

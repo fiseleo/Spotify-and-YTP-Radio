@@ -11,7 +11,7 @@ namespace SpotifyAndYTPRadio
 {
     public sealed class Mod : IMod
     {
-        public static string DisplayVersion { get; private set; } = "1.1.1";
+        public static string DisplayVersion { get; private set; } = "1.1.2";
         public static string CurrentLocale { get; private set; } = "zh-HANT";
 
         public static void SetCurrentLocale(string locale)

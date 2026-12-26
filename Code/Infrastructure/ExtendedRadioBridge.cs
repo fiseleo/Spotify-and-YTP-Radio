@@ -363,15 +363,6 @@ namespace SpotifyAndYTPRadio
                 _clipInfoField?.SetValue(clipInfo, safeInfo);
 
                 _segmentUpdateMethod.Invoke(binding, new[] { clipInfo });
-
-                if (triggerSegmentChanged && _segmentChangedBindingField != null && _segmentChangedTriggerMethod != null)
-                {
-                    var eventBinding = _segmentChangedBindingField.GetValue(radioUi);
-                    if (eventBinding != null)
-                    {
-                        _segmentChangedTriggerMethod.Invoke(eventBinding, null);
-                    }
-                }
                 return true;
             }
             catch (Exception e)

@@ -111,7 +111,7 @@ namespace SpotifyAndYTPRadio
             _extBridge = new ExtendedRadioBridge();
             _spotifyApi = new SpotifyWebApiClient();
             _mediaBridge = new WindowsMediaBridge();
-            _volumeController = new WindowsAudioVolumeController();
+            _volumeController = new WindowsAudioVolumeController(_mediaBridge);
             _simSystem = World.GetExistingSystemManaged<SimulationSystem>();
         }
 
@@ -289,10 +289,8 @@ namespace SpotifyAndYTPRadio
             var other = next == StreamingProvider.Spotify ? StreamingProvider.YouTubePremium : StreamingProvider.Spotify;
             _ = SetPlaybackAsync(other, play: false);
 
-            // Restore previous app volume cleanly before applying volume to the newly selected provider
-            _volumeController?.RestoreAll();
-
-            // Sync volume & mute if enabled
+            // Sync volume & mute if enabled (restoring previous app strictly before setting new app)
+            var restorePrevious = prev != StreamingProvider.None && prev != next;
             if (_settings == null || _settings.SyncRadioVolumeToApp)
             {
                 var nativeVol = ExtendedRadioBridge.GetCurrentRadioVolume();
@@ -305,7 +303,11 @@ namespace SpotifyAndYTPRadio
                     _volume = nativeVol;
                     _muted = nativeMuted;
                 }
-                _volumeController?.SetProviderVolume(next, nativeVol, nativeMuted);
+                _volumeController?.SetProviderVolume(next, nativeVol, nativeMuted, restorePreviousFirst: restorePrevious);
+            }
+            else if (restorePrevious)
+            {
+                _volumeController?.RestoreAll();
             }
 
             _ = ActivateProviderAsync(next, openPresetIfIdle);
