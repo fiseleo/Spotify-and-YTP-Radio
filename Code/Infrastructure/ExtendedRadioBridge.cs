@@ -211,9 +211,14 @@ namespace SpotifyAndYTPRadio
         {
             try
             {
-                if (AudioManager.instance != null)
+                var audio = AudioManager.instance;
+                if (audio != null)
                 {
-                    AudioManager.instance.radioVolume = Math.Max(0f, Math.Min(1f, volume));
+                    var clamped = Math.Max(0f, Math.Min(1f, volume));
+                    if (Math.Abs(audio.radioVolume - clamped) > 0.0005f)
+                    {
+                        audio.radioVolume = clamped;
+                    }
                 }
             }
             catch
@@ -226,7 +231,7 @@ namespace SpotifyAndYTPRadio
             try
             {
                 var radio = AudioManager.instance?.radio;
-                if (radio != null)
+                if (radio != null && radio.muted != muted)
                 {
                     radio.muted = muted;
                 }

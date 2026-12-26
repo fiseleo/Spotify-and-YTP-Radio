@@ -87,4 +87,35 @@ public class RadioTests
         Assert.Equal("蕭煌奇", SimpleJson.GetString(sp, "artist"));
         Assert.Equal("data:image/jpeg;base64,/9j/4AAQ", SimpleJson.GetString(sp, "art"));
     }
+
+    [Fact]
+    public void OnRadioVolumeChanged_Does_Not_Sync_Back_To_Native_Radio()
+    {
+        var dir = new System.IO.DirectoryInfo(System.AppContext.BaseDirectory);
+        string sourcePath = null;
+        while (dir != null)
+        {
+            var candidate = System.IO.Path.Combine(dir.FullName, "Code", "Systems", "StreamingRadioControllerSystem.cs");
+            if (System.IO.File.Exists(candidate))
+            {
+                sourcePath = candidate;
+                break;
+            }
+            dir = dir.Parent;
+        }
+
+        Assert.NotNull(sourcePath);
+        var source = System.IO.File.ReadAllText(sourcePath);
+        Assert.Contains("_suppressNativeVolumeCallback", source);
+
+        var start = source.IndexOf("private void OnRadioVolumeChanged(", System.StringComparison.Ordinal);
+        Assert.True(start >= 0, "OnRadioVolumeChanged method must exist.");
+        var end = source.IndexOf('}', start);
+        Assert.True(end > start, "OnRadioVolumeChanged closing brace not found.");
+
+        var methodBody = source.Substring(start, end - start + 1);
+        Assert.Contains("if (_suppressNativeVolumeCallback) return;", methodBody);
+        Assert.Contains("SetVolume(clamped, syncToNativeRadio: false);", methodBody);
+        Assert.DoesNotContain("SetVolume(vol);", methodBody);
+    }
 }

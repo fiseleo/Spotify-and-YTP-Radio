@@ -1,5 +1,4 @@
-- Release v1.1.3
-- Fix boot crash on heavily modded playsets by removing unnecessary empty 0-method native Burst binaries from the package
-- Externalize out-of-process Windows media and WASAPI worker script to Scripts/syr_media_worker.ps1 so the mod assembly stays compact
-- Migrate UI bindings from MonoBehaviour in OnLoad to a proper CS2 UISystemBase (StreamingRadioUISystem)
-- Defer AudioManager hooks until GameMode.Game and lazy-load StationDetail SCSS module in UI
+- Release v1.1.4
+- Fix critical boot and volume-change crash (StackOverflowException in AudioMixer.SetFloat / ntdll.dll) caused by OnRadioVolumeChanged recursively calling SetNativeRadioVolume
+- Add re-entrancy guards for native radio volume and station callbacks and ignore ExtendedRadio playback callbacks outside GameMode.Game
+- Skip redundant AudioManager.radioVolume and Radio.muted writes when values are unchanged

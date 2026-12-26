@@ -40,6 +40,8 @@ namespace SpotifyAndYTPRadio
         private bool _pollInFlight;
         private bool _eventsAttached;
         private bool _clipHooked;
+        private bool _suppressNativeVolumeCallback;
+        private bool _suppressNativeStationCallback;
         private DateTime _nextAttachRetryUtc = DateTime.MinValue;
         private DateTime _nextPollUtc = DateTime.MinValue;
 
@@ -223,12 +225,17 @@ namespace SpotifyAndYTPRadio
 
         private void OnRadioStationChanged(string stationName)
         {
+            if (_suppressNativeStationCallback) return;
+            if (GameManager.instance == null || GameManager.instance.gameMode != GameMode.Game) return;
+            _lastObservedStation = stationName ?? string.Empty;
             var next = ResolveProviderFromStation(stationName);
+            if (next == ActiveProvider) return;
             SwitchProviderInternal(next, selectInGameStation: false, openPresetIfIdle: true);
         }
 
         private void OnRadioPaused()
         {
+            if (GameManager.instance == null || GameManager.instance.gameMode != GameMode.Game) return;
             var active = ActiveProvider;
             if (active != StreamingProvider.None)
                 _ = SetPlaybackAsync(active, play: false);
@@ -236,6 +243,7 @@ namespace SpotifyAndYTPRadio
 
         private void OnRadioUnPaused()
         {
+            if (GameManager.instance == null || GameManager.instance.gameMode != GameMode.Game) return;
             var active = ActiveProvider;
             if (active != StreamingProvider.None)
                 _ = SetPlaybackAsync(active, play: true);
@@ -243,17 +251,22 @@ namespace SpotifyAndYTPRadio
 
         private void OnRadioNextSong()
         {
+            if (GameManager.instance == null || GameManager.instance.gameMode != GameMode.Game) return;
             NextTrack();
         }
 
         private void OnRadioPreviousSong()
         {
+            if (GameManager.instance == null || GameManager.instance.gameMode != GameMode.Game) return;
             PreviousTrack();
         }
 
         private void OnRadioVolumeChanged(float vol)
         {
-            SetVolume(vol);
+            if (_suppressNativeVolumeCallback) return;
+            var clamped = Math.Max(0f, Math.Min(1f, vol));
+            _lastNativeRadioVolume = clamped;
+            SetVolume(clamped, syncToNativeRadio: false);
         }
 
         public void SelectProvider(StreamingProvider provider)
@@ -277,7 +290,16 @@ namespace SpotifyAndYTPRadio
                 var station = next == StreamingProvider.Spotify
                     ? ExtendedRadioBridge.SpotifyChannelName
                     : ExtendedRadioBridge.YouTubeChannelName;
-                ExtendedRadioBridge.TrySelectInGameStation(station);
+                var prevSuppress = _suppressNativeStationCallback;
+                _suppressNativeStationCallback = true;
+                try
+                {
+                    ExtendedRadioBridge.TrySelectInGameStation(station);
+                }
+                finally
+                {
+                    _suppressNativeStationCallback = prevSuppress;
+                }
             }
 
             if (next == StreamingProvider.None)
@@ -440,7 +462,16 @@ namespace SpotifyAndYTPRadio
             if (syncToNativeRadio)
             {
                 _lastNativeRadioVolume = clamped;
-                ExtendedRadioBridge.SetNativeRadioVolume(clamped);
+                var prevSuppress = _suppressNativeVolumeCallback;
+                _suppressNativeVolumeCallback = true;
+                try
+                {
+                    ExtendedRadioBridge.SetNativeRadioVolume(clamped);
+                }
+                finally
+                {
+                    _suppressNativeVolumeCallback = prevSuppress;
+                }
             }
 
             if ((_settings == null || _settings.SyncRadioVolumeToApp) && active != StreamingProvider.None)

@@ -555,7 +555,7 @@ function EmbeddedStreamingRadioPanel() {
         }),
         React.createElement("div", { style: styles.headerTitle }, tr(ui, "title", "Spotify & YTP Radio"))
       ),
-      React.createElement("span", { style: styles.muted }, `v${data.version || "1.1.3"}`)
+      React.createElement("span", { style: styles.muted }, `v${data.version || "1.1.4"}`)
     ),
     React.createElement(
       "div",
