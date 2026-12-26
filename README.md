@@ -4,6 +4,8 @@
 
 # Spotify-and-YTP-Radio (v1.0.0 · CS2 1.7)
 
+- **Paradox Mods**: [Spotify and YTP Radio (ID: 174302)](https://mods.paradoxplaza.com/mods/174302/Windows)
+
 一個以 **ExtendedRadio (`75862`)** 為前置的 **Cities: Skylines II 1.7** 模組，讓玩家直接選擇 **Spotify**（Web API OAuth 登入或桌面版）或 **YouTube Premium / YouTube Music** 作為遊戲內電台。
 
 An **ExtendedRadio (`75862`)** add-on mod for **Cities: Skylines II 1.7** that lets you choose **Spotify** (Web API OAuth PKCE or Desktop App) or **YouTube Premium / YouTube Music** as your in-game radio station.
