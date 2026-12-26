@@ -7,20 +7,33 @@ namespace SpotifyAndYTPRadio
 {
     public sealed class WindowsAudioVolumeController : IDisposable
     {
+        private const int DeviceStateActive = 1;
+        private const int ClsCtxAll = 23;
+
         private static readonly string[] BrowserProcessNames =
         {
-            "msedge", "chrome", "brave", "firefox", "opera", "vivaldi"
+            "msedge", "chrome", "brave", "firefox", "opera", "vivaldi", "arc", "zen", "floorp", "waterfox"
         };
 
-        private readonly Dictionary<int, float> _savedVolumes = new Dictionary<int, float>();
+        private struct SavedAudioState
+        {
+            public float Volume;
+            public bool Muted;
+        }
+
+        private readonly Dictionary<int, SavedAudioState> _savedStates = new Dictionary<int, SavedAudioState>();
         private readonly object _sync = new object();
+        private bool _loggedApplied;
+        private DateTime _nextWarnUtc = DateTime.MinValue;
 
         public void SetProviderVolume(StreamingProvider provider, float volume, bool muted)
         {
             if (provider == StreamingProvider.None)
                 return;
 
-            var targetVolume = muted ? 0f : Math.Max(0f, Math.Min(1f, volume));
+            var clampedVolume = Math.Max(0f, Math.Min(1f, volume));
+            var matchedCount = 0;
+
             try
             {
                 EnumerateSessions((pid, procName, simpleVol) =>
@@ -30,19 +43,33 @@ namespace SpotifyAndYTPRadio
 
                     lock (_sync)
                     {
-                        if (!_savedVolumes.ContainsKey(pid))
+                        if (!_savedStates.ContainsKey(pid))
                         {
-                            simpleVol.GetMasterVolume(out var original);
-                            _savedVolumes[pid] = original;
+                            simpleVol.GetMasterVolume(out var originalVol);
+                            simpleVol.GetMute(out var originalMute);
+                            _savedStates[pid] = new SavedAudioState
+                            {
+                                Volume = Math.Max(0f, Math.Min(1f, originalVol)),
+                                Muted = originalMute
+                            };
                         }
                     }
 
                     var emptyGuid = Guid.Empty;
-                    simpleVol.SetMasterVolume(targetVolume, ref emptyGuid);
+                    simpleVol.SetMasterVolume(clampedVolume, ref emptyGuid);
+                    simpleVol.SetMute(muted, ref emptyGuid);
+                    matchedCount++;
                 });
+
+                if (matchedCount > 0 && !_loggedApplied)
+                {
+                    _loggedApplied = true;
+                    ModDiagnostics.Info($"WASAPI applied volume={Math.Round(clampedVolume * 100f)}% muted={muted} to {matchedCount} session(s) for {provider}.");
+                }
             }
-            catch
+            catch (Exception e)
             {
+                WarnRateLimited($"WASAPI SetProviderVolume failed: {e.Message}");
             }
         }
 
@@ -50,13 +77,13 @@ namespace SpotifyAndYTPRadio
         {
             try
             {
-                Dictionary<int, float> copy;
+                Dictionary<int, SavedAudioState> copy;
                 lock (_sync)
                 {
-                    if (_savedVolumes.Count == 0)
+                    if (_savedStates.Count == 0)
                         return;
-                    copy = new Dictionary<int, float>(_savedVolumes);
-                    _savedVolumes.Clear();
+                    copy = new Dictionary<int, SavedAudioState>(_savedStates);
+                    _savedStates.Clear();
                 }
 
                 EnumerateSessions((pid, _, simpleVol) =>
@@ -65,12 +92,22 @@ namespace SpotifyAndYTPRadio
                         return;
 
                     var emptyGuid = Guid.Empty;
-                    simpleVol.SetMasterVolume(Math.Max(0f, Math.Min(1f, original)), ref emptyGuid);
+                    simpleVol.SetMasterVolume(Math.Max(0f, Math.Min(1f, original.Volume)), ref emptyGuid);
+                    simpleVol.SetMute(original.Muted, ref emptyGuid);
                 });
             }
-            catch
+            catch (Exception e)
             {
+                WarnRateLimited($"WASAPI RestoreAll failed: {e.Message}");
             }
+        }
+
+        private void WarnRateLimited(string message)
+        {
+            var now = DateTime.UtcNow;
+            if (now < _nextWarnUtc) return;
+            _nextWarnUtc = now.AddSeconds(30);
+            ModDiagnostics.Warn(message);
         }
 
         private static bool MatchesProvider(string procName, StreamingProvider provider)
@@ -96,18 +133,65 @@ namespace SpotifyAndYTPRadio
         private static void EnumerateSessions(Action<int, string, ISimpleAudioVolume> callback)
         {
             IMMDeviceEnumerator enumerator = null;
-            IMMDevice device = null;
+            IMMDeviceCollection collection = null;
+
+            try
+            {
+                enumerator = (IMMDeviceEnumerator)new MMDeviceEnumerator();
+                enumerator.EnumAudioEndpoints(EDataFlow.eRender, DeviceStateActive, out collection);
+
+                if (collection != null)
+                {
+                    collection.GetCount(out var devCount);
+                    for (var d = 0; d < devCount; d++)
+                    {
+                        IMMDevice device = null;
+                        try
+                        {
+                            collection.Item(d, out device);
+                            if (device != null)
+                            {
+                                EnumerateDeviceSessions(device, callback);
+                            }
+                        }
+                        finally
+                        {
+                            if (device != null) Marshal.ReleaseComObject(device);
+                        }
+                    }
+                    return;
+                }
+
+                IMMDevice defaultDevice = null;
+                try
+                {
+                    enumerator.GetDefaultAudioEndpoint(EDataFlow.eRender, ERole.eMultimedia, out defaultDevice);
+                    if (defaultDevice != null)
+                    {
+                        EnumerateDeviceSessions(defaultDevice, callback);
+                    }
+                }
+                finally
+                {
+                    if (defaultDevice != null) Marshal.ReleaseComObject(defaultDevice);
+                }
+            }
+            finally
+            {
+                if (collection != null) Marshal.ReleaseComObject(collection);
+                if (enumerator != null) Marshal.ReleaseComObject(enumerator);
+            }
+        }
+
+        private static void EnumerateDeviceSessions(IMMDevice device, Action<int, string, ISimpleAudioVolume> callback)
+        {
             IAudioSessionManager2 sessionManager = null;
             IAudioSessionEnumerator sessionEnumerator = null;
 
             try
             {
-                enumerator = (IMMDeviceEnumerator)new MMDeviceEnumerator();
-                enumerator.GetDefaultAudioEndpoint(EDataFlow.eRender, ERole.eMultimedia, out device);
-                if (device == null) return;
-
                 var iid = typeof(IAudioSessionManager2).GUID;
-                device.Activate(ref iid, 0, IntPtr.Zero, out var obj);
+                device.Activate(ref iid, ClsCtxAll, IntPtr.Zero, out var obj);
                 sessionManager = obj as IAudioSessionManager2;
                 if (sessionManager == null) return;
 
@@ -123,9 +207,10 @@ namespace SpotifyAndYTPRadio
                         sessionEnumerator.GetSession(i, out ctl);
                         if (ctl is IAudioSessionControl2 ctl2 && ctl is ISimpleAudioVolume vol)
                         {
-                            ctl2.GetProcessId(out var pid);
-                            if (pid <= 0) continue;
-                            string procName = string.Empty;
+                            var hr = ctl2.GetProcessId(out var pid);
+                            if (hr != 0 || pid <= 0) continue;
+
+                            string procName;
                             try
                             {
                                 using (var p = Process.GetProcessById(pid))
@@ -150,8 +235,6 @@ namespace SpotifyAndYTPRadio
             {
                 if (sessionEnumerator != null) Marshal.ReleaseComObject(sessionEnumerator);
                 if (sessionManager != null) Marshal.ReleaseComObject(sessionManager);
-                if (device != null) Marshal.ReleaseComObject(device);
-                if (enumerator != null) Marshal.ReleaseComObject(enumerator);
             }
         }
 
@@ -169,9 +252,19 @@ namespace SpotifyAndYTPRadio
         [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         private interface IMMDeviceEnumerator
         {
-            int NotImpl1();
+            [PreserveSig]
+            int EnumAudioEndpoints(EDataFlow dataFlow, int dwStateMask, out IMMDeviceCollection ppDevices);
             [PreserveSig]
             int GetDefaultAudioEndpoint(EDataFlow dataFlow, ERole role, out IMMDevice ppDevice);
+        }
+
+        [Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IMMDeviceCollection
+        {
+            [PreserveSig]
+            int GetCount(out int pcDevices);
+            [PreserveSig]
+            int Item(int nDevice, out IMMDevice ppDevice);
         }
 
         [Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -206,8 +299,8 @@ namespace SpotifyAndYTPRadio
         private interface IAudioSessionControl2
         {
             int NotImpl1(); int NotImpl2(); int NotImpl3(); int NotImpl4(); int NotImpl5();
-            int NotImpl6(); int NotImpl7(); int NotImpl8(); int NotImpl9(); int NotImpl10();
-            int NotImpl11(); int NotImpl12();
+            int NotImpl6(); int NotImpl7(); int NotImpl8(); int NotImpl9();
+            int NotImpl10(); int NotImpl11();
             [PreserveSig]
             int GetProcessId(out int pRetVal);
         }
@@ -219,6 +312,10 @@ namespace SpotifyAndYTPRadio
             int SetMasterVolume(float fLevel, ref Guid EventContext);
             [PreserveSig]
             int GetMasterVolume(out float pfLevel);
+            [PreserveSig]
+            int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, ref Guid EventContext);
+            [PreserveSig]
+            int GetMute([MarshalAs(UnmanagedType.Bool)] out bool pbMute);
         }
     }
 }

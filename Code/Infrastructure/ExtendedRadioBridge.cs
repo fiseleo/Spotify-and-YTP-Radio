@@ -195,6 +195,47 @@ namespace SpotifyAndYTPRadio
             }
         }
 
+        public static bool GetCurrentRadioMuted()
+        {
+            try
+            {
+                return AudioManager.instance?.radio?.muted ?? false;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static void SetNativeRadioVolume(float volume)
+        {
+            try
+            {
+                if (AudioManager.instance != null)
+                {
+                    AudioManager.instance.radioVolume = Math.Max(0f, Math.Min(1f, volume));
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        public static void SetNativeRadioMuted(bool muted)
+        {
+            try
+            {
+                var radio = AudioManager.instance?.radio;
+                if (radio != null)
+                {
+                    radio.muted = muted;
+                }
+            }
+            catch
+            {
+            }
+        }
+
         public static bool TrySelectInGameStation(string stationName)
         {
             try

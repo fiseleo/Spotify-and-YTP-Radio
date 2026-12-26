@@ -193,18 +193,13 @@ function TabButton({ label, active, onClick }) {
   );
 }
 
+const VOLUME_SEGMENTS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100];
+
 function VolumeBar({ volume, muted, accent, ui }) {
   const pct = Math.max(0, Math.min(100, Number(volume) || 0));
   const setPct = (nextPct) => {
     const clamped = Math.max(0, Math.min(100, Math.round(nextPct)));
     safeTrigger("setVolume", clamped / 100);
-  };
-  const onTrackClick = (e) => {
-    if (!e || !e.currentTarget || typeof e.currentTarget.getBoundingClientRect !== "function") return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    if (!rect || rect.width <= 0) return;
-    const ratio = (e.clientX - rect.left) / rect.width;
-    setPct(ratio * 100);
   };
 
   return React.createElement(
@@ -219,32 +214,34 @@ function VolumeBar({ volume, muted, accent, ui }) {
     React.createElement(
       "div",
       { style: { display: "flex", alignItems: "center", gap: "6rem" } },
-      React.createElement("button", { type: "button", style: styles.btnSmall, onClick: () => setPct(pct - 10) }, "-"),
+      React.createElement("button", { type: "button", style: styles.btnSmall, onClick: () => setPct(pct - 5) }, "-"),
       React.createElement(
         "div",
         {
-          onClick: onTrackClick,
           style: {
             flex: "1 1 auto",
-            height: "12rem",
+            height: "14rem",
             borderRadius: "999rem",
-            background: "rgba(255,255,255,0.16)",
+            background: "rgba(255,255,255,0.12)",
             border: "1rem solid rgba(255,255,255,0.18)",
             overflow: "hidden",
-            cursor: "pointer",
-            position: "relative"
+            display: "flex"
           }
         },
-        React.createElement("div", {
-          style: {
-            width: `${muted ? 0 : pct}%`,
-            height: "100%",
-            borderRadius: "999rem",
-            background: accent
-          }
-        })
+        VOLUME_SEGMENTS.map((step) =>
+          React.createElement("div", {
+            key: `vol-${step}`,
+            onClick: () => setPct(step),
+            style: {
+              flex: "1 1 0%",
+              height: "100%",
+              cursor: "pointer",
+              background: !muted && pct >= step ? accent : "transparent"
+            }
+          })
+        )
       ),
-      React.createElement("button", { type: "button", style: styles.btnSmall, onClick: () => setPct(pct + 10) }, "+")
+      React.createElement("button", { type: "button", style: styles.btnSmall, onClick: () => setPct(pct + 5) }, "+")
     )
   );
 }

@@ -2,7 +2,7 @@
 
 An **ExtendedRadio** add-on mod for **Cities: Skylines II 1.7** that lets you choose **Spotify** or **YouTube Premium / YouTube Music** as your in-game radio station.
 
-### Features (v1.1.0)
+### Features (v1.1.1)
 - **Native In-Game Radio Panel Integration**: embeds directly inside CS2's Radio Panel (`StationDetail`) when selecting **Spotify and YT Premium**, with no floating buttons or popup windows
 - **Live Album Cover Art**: extracts real album artwork from Windows GSMTC for both **Spotify Desktop** and **Chrome / Edge YouTube Premium** (160x160 JPEG cached per track, zero API key required)
 - **Pure-ASCII Unicode Escaping**: prevents garbled CJK, Japanese, Korean, and emoji song titles on non-UTF-8 Windows locales

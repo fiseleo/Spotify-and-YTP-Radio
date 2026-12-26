@@ -33,6 +33,9 @@ namespace SpotifyAndYTPRadio
         private DateTime _toastUntilUtc = DateTime.MinValue;
         private bool _muted;
         private float _volume = 0.8f;
+        private float _lastNativeRadioVolume = -1f;
+        private bool _lastNativeRadioMuted;
+        private bool _nativeAudioStateInitialized;
         private bool _wasGamePaused;
         private bool _pollInFlight;
         private bool _eventsAttached;
@@ -142,6 +145,37 @@ namespace SpotifyAndYTPRadio
                 if (detected != current)
                 {
                     SwitchProviderInternal(detected, selectInGameStation: false, openPresetIfIdle: false);
+                }
+            }
+
+            // Bidirectional sync with CS2 native Radio volume slider & mute button
+            if (ActiveProvider != StreamingProvider.None)
+            {
+                var nativeVol = ExtendedRadioBridge.GetCurrentRadioVolume();
+                var nativeMuted = ExtendedRadioBridge.GetCurrentRadioMuted();
+                if (!_nativeAudioStateInitialized)
+                {
+                    _nativeAudioStateInitialized = true;
+                    _lastNativeRadioVolume = nativeVol;
+                    _lastNativeRadioMuted = nativeMuted;
+                    lock (_sync)
+                    {
+                        _volume = nativeVol;
+                        _muted = nativeMuted;
+                    }
+                }
+                else
+                {
+                    if (Math.Abs(nativeVol - _lastNativeRadioVolume) > 0.005f)
+                    {
+                        _lastNativeRadioVolume = nativeVol;
+                        SetVolume(nativeVol, syncToNativeRadio: false);
+                    }
+                    if (nativeMuted != _lastNativeRadioMuted)
+                    {
+                        _lastNativeRadioMuted = nativeMuted;
+                        SetMuted(nativeMuted, syncToNativeRadio: false);
+                    }
                 }
             }
 
@@ -255,11 +289,23 @@ namespace SpotifyAndYTPRadio
             var other = next == StreamingProvider.Spotify ? StreamingProvider.YouTubePremium : StreamingProvider.Spotify;
             _ = SetPlaybackAsync(other, play: false);
 
-            // Sync volume if enabled
-            if (_settings != null && _settings.SyncRadioVolumeToApp)
+            // Restore previous app volume cleanly before applying volume to the newly selected provider
+            _volumeController?.RestoreAll();
+
+            // Sync volume & mute if enabled
+            if (_settings == null || _settings.SyncRadioVolumeToApp)
             {
-                _volume = ExtendedRadioBridge.GetCurrentRadioVolume();
-                _volumeController?.SetProviderVolume(next, _volume, _muted);
+                var nativeVol = ExtendedRadioBridge.GetCurrentRadioVolume();
+                var nativeMuted = ExtendedRadioBridge.GetCurrentRadioMuted();
+                _lastNativeRadioVolume = nativeVol;
+                _lastNativeRadioMuted = nativeMuted;
+                _nativeAudioStateInitialized = true;
+                lock (_sync)
+                {
+                    _volume = nativeVol;
+                    _muted = nativeMuted;
+                }
+                _volumeController?.SetProviderVolume(next, nativeVol, nativeMuted);
             }
 
             _ = ActivateProviderAsync(next, openPresetIfIdle);
@@ -332,22 +378,46 @@ namespace SpotifyAndYTPRadio
         public void ToggleMute()
         {
             bool nextMuted;
+            lock (_sync)
+            {
+                nextMuted = !_muted;
+            }
+            SetMuted(nextMuted, syncToNativeRadio: true);
+        }
+
+        public void SetMuted(bool muted, bool syncToNativeRadio = true)
+        {
             float vol;
             StreamingProvider active;
             lock (_sync)
             {
-                _muted = !_muted;
-                nextMuted = _muted;
+                _muted = muted;
                 vol = _volume;
                 active = _activeProvider;
             }
-            if (_settings != null && _settings.SyncRadioVolumeToApp && active != StreamingProvider.None)
+
+            if (syncToNativeRadio)
             {
-                _volumeController?.SetProviderVolume(active, vol, nextMuted);
+                _lastNativeRadioMuted = muted;
+                ExtendedRadioBridge.SetNativeRadioMuted(muted);
+            }
+
+            if ((_settings == null || _settings.SyncRadioVolumeToApp) && active != StreamingProvider.None)
+            {
+                _volumeController?.SetProviderVolume(active, vol, muted);
+            }
+            if (active == StreamingProvider.Spotify && _spotifyApi != null && _spotifyApi.IsAuthenticated)
+            {
+                _ = _spotifyApi.SetVolumeAsync(muted ? 0 : (int)Math.Round(vol * 100f));
             }
         }
 
         public void SetVolume(float volume)
+        {
+            SetVolume(volume, syncToNativeRadio: true);
+        }
+
+        public void SetVolume(float volume, bool syncToNativeRadio)
         {
             var clamped = Math.Max(0f, Math.Min(1f, volume));
             bool muted;
@@ -358,7 +428,14 @@ namespace SpotifyAndYTPRadio
                 muted = _muted;
                 active = _activeProvider;
             }
-            if (_settings != null && _settings.SyncRadioVolumeToApp && active != StreamingProvider.None)
+
+            if (syncToNativeRadio)
+            {
+                _lastNativeRadioVolume = clamped;
+                ExtendedRadioBridge.SetNativeRadioVolume(clamped);
+            }
+
+            if ((_settings == null || _settings.SyncRadioVolumeToApp) && active != StreamingProvider.None)
             {
                 _volumeController?.SetProviderVolume(active, clamped, muted);
             }

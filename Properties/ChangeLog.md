@@ -1,5 +1,5 @@
-- Release v1.1.0
-- Fix garbled CJK, Japanese, Korean, and emoji song titles by encoding all GSMTC text as pure 7-bit ASCII Unicode escape sequences
-- Add live album cover art extraction from Windows GSMTC thumbnails (160x160 center-cropped JPEG, cached per track) for both Spotify Desktop and browser YouTube Premium via dedicated syr/artUrl binding
-- Move the streaming radio UI directly inside the native CS2 Radio Panel (extending StationDetail) and remove the floating top-right SYR button and popup window
-- Replace native HTML range input with a custom Coherent-safe clickable volume slider bar
+- Release v1.1.1
+- Fix Windows WASAPI per-app volume and mute control by correcting IAudioSessionControl2 COM vtable slot for GetProcessId, using CLSCTX_ALL, and scanning all active audio output devices
+- Add bidirectional sync with the native CS2 Radio volume slider and mute button
+- Restore previous app volume cleanly when switching between Spotify and YouTube Premium
+- Upgrade embedded UI volume bar to 20 seamless 5-percent clickable segments for reliable clicks at any Coherent UI scale
