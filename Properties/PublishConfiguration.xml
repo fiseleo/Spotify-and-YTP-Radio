@@ -1,0 +1,50 @@
+<Publish>
+  <!--Id must be set in order to update existed mod. it is not required for publishing mod for the first time-->
+  <ModId Value="" />
+  <!--Name of the mod to display to players-->
+  <DisplayName Value="Spotify and YTP Radio" />
+  <!--Short description of the mod-->
+  <ShortDescription Value="Stream Spotify (Web API + Desktop) or YouTube Premium / YouTube Music as in-game radio stations via ExtendedRadio." />
+  <!--Long description of the mod. Loaded from Properties/LongDescription.md during build-->
+  <LongDescription># Spotify and YTP Radio
+
+An **ExtendedRadio** add-on mod for **Cities: Skylines II 1.7** that lets you choose **Spotify** or **YouTube Premium / YouTube Music** as your in-game radio station.
+
+### Features (v1.0.0)
+- **ExtendedRadio Integration**: registers a custom **Spotify and YT Premium** radio network with two dedicated channels (**Spotify Radio** and **YouTube Premium Radio**), syncing play/pause, next, previous, volume, and live track titles directly with the in-game radio bar
+- **Spotify Web API (OAuth 2.0 PKCE)**: optional Client ID login via `http://127.0.0.1:27915/callback` to browse your personal playlists, view album cover art, pick playback devices, and control playback remotely
+- **Local Desktop and Browser Control (Zero Config)**: automatically controls the local **Spotify Desktop** app and **YouTube Premium / YouTube Music** browser tab via Windows Media Transport Controls (GSMTC) even without API keys
+- **Per-App Volume Sync**: ties the in-game Radio volume slider directly to Spotify or your browser using Windows Core Audio (WASAPI) and restores original volume when you switch away
+- **Preset Playlists and Auto-Launch**: save your default Spotify playlist URI and 3 YouTube Music presets to launch with one click
+- **Compact In-Game HUD (`F9` or `SYR` button)**: Now Playing view with album art and progress bar, Spotify playlist browser, and YouTube Premium presets
+- **Bilingual Localization**: English (`en-US`) and Traditional Chinese (`zh-HANT`)
+
+### Requirements
+- **ExtendedRadio** (Paradox Mods ID: `75862`)</LongDescription>
+  <!--Thumbnail-->
+  <Thumbnail Value="Properties/Thumbnail.png" />
+  <!--Tag, can be set multiple times-->
+  <Tag Value="Code Mod" />
+  <!--Link to the forum post where the mod can be discussed-->
+  <ForumLink Value="" />
+  <!--Version of the mod-->
+  <ModVersion Value="1.0.0" />
+  <!--Recommended version of the base game to use the mod-->
+  <GameVersion Value="1.7.*" />
+  <!--Dependency for the mod, can be set multiple times-->
+  <Dependency Id="75862" />
+  <!--Required DLC, can be set multiple times.-->
+  <RequiredDLC Value="" />
+  <!--Change log for new version. Loaded from Properties/ChangeLog.md during build-->
+  <ChangeLog>- Initial release v1.0.0
+- Register custom **Spotify and YT Premium** network with **Spotify Radio** and **YouTube Premium Radio** channels via **ExtendedRadio (75862)**
+- Add **Spotify Web API (OAuth 2.0 PKCE)** support with playlist browser, device picker, and album cover art
+- Add **Windows GSMTC** control for local Spotify Desktop and YouTube Premium / YouTube Music browser playback
+- Add **WASAPI** per-app volume syncing between the CS2 Radio slider and Spotify or browser
+- Add **SYR** HUD panel (`F9`) with Now Playing, Spotify Playlists, and 3 YouTube Premium preset slots
+- Add English (`en-US`) and Traditional Chinese (`zh-HANT`) localization</ChangeLog>
+  <!--External link, can be set multiple times.-->
+  <ExternalLink Type="github" Url="https://github.com/fiseleo/Spotify-and-YTP-Radio" />
+  <!--Supported values Public, Private, Unlisted-->
+  <AccessLevel Value="Public" />
+</Publish>

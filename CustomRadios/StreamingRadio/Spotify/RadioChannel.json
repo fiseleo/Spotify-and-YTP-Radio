@@ -1,0 +1,6 @@
+{
+  "name": "Spotify Radio",
+  "nameId": "Spotify Radio",
+  "description": "Play Spotify via Web API (OAuth) or local Spotify desktop app.",
+  "icon": "coui://extendedradio/CustomRadios/StreamingRadio/Spotify/icon.svg"
+}

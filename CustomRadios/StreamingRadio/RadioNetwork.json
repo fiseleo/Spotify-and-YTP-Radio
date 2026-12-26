@@ -1,0 +1,8 @@
+{
+  "name": "Spotify & YT Premium",
+  "nameId": "Spotify & YT Premium",
+  "description": "Stream Spotify or YouTube Premium / YouTube Music directly as your in-game radio.",
+  "descriptionId": "Stream Spotify or YouTube Premium / YouTube Music directly as your in-game radio.",
+  "icon": "coui://extendedradio/CustomRadios/StreamingRadio/icon.svg",
+  "allowAds": false
+}

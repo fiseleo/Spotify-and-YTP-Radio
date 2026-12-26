@@ -1,0 +1,7 @@
+- Initial release v1.0.0
+- Register custom **Spotify and YT Premium** network with **Spotify Radio** and **YouTube Premium Radio** channels via **ExtendedRadio (75862)**
+- Add **Spotify Web API (OAuth 2.0 PKCE)** support with playlist browser, device picker, and album cover art
+- Add **Windows GSMTC** control for local Spotify Desktop and YouTube Premium / YouTube Music browser playback
+- Add **WASAPI** per-app volume syncing between the CS2 Radio slider and Spotify or browser
+- Add **SYR** HUD panel (`F9`) with Now Playing, Spotify Playlists, and 3 YouTube Premium preset slots
+- Add English (`en-US`) and Traditional Chinese (`zh-HANT`) localization
